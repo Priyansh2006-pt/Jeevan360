@@ -6,28 +6,27 @@
 
 ---
 
-## Current Milestone: V4.0 Hackathon Competition Edition (`feature/jeevan360-v4`)
+## Current Milestone: V4.1 External Audit Corrections & Polish (`feature/jeevan360-v4`)
 
 - **Active Development Branch**: `feature/jeevan360-v4`
 - **Production Baseline (`main`)**: `b557ff44a4316e2b04675586d0475036761baee0`
 - **Supabase Project**: `jeevan360` (`ap-south-1` Mumbai, `ACTIVE_HEALTHY`)
 - **Applied Migrations**:
-  - `0001_initial_schema.sql` (`profiles`, `protection_cycles`, `cycle_weeks`, `contribution_records` + RLS)
-  - `0002_v4_hardening.sql` (unique active-cycle index, assumption-lock trigger, transactional `FOR UPDATE` RPCs: `create_active_cycle`, `record_week_contribution`, `undo_last_contribution`)
+  - `0001_initial_schema.sql`
+  - `0002_v4_hardening.sql`
+  - `0003_v4_1_rls_lockdown.sql` (SELECT-only RLS + `SECURITY DEFINER` RPCs with explicit `auth.uid()` checks and `authenticated`-only grants)
 
-## Implemented V4.0 Capabilities
+## V4.1 Audit Fixes Completed
 
-- [x] **Engineering Excellence**: DB-level affordability guardrails & row-locked transactional RPCs, duplicate-active-cycle protection, open-redirect-hardened OAuth callback (`/auth/callback`), SSR session middleware (`src/middleware.ts`), guest vs. cloud data isolation, optimistic rollback + retry on cloud sync errors.
-- [x] **APE Intelligence 2.0**: Deadline awareness (`daysUntilDue`, `deadlinePressure`), deterministic 3-band forecasting (`Conservative` / `Expected` / `Optimistic`), explainable recommendations, dynamic guardrail-safe recovery plans, and 3-way benchmarks (**Adaptive** vs. **Catch-Up** vs. **Fixed**).
-- [x] **Obsidian-Emerald-Ivory-Gold Private-Banking UI**: Editorial warm-ivory canvas, obsidian-green hero & sidebar, champagne gold highlights, reduced-motion accessibility support, and asymmetric Bento layouts.
-- [x] **5 Realistic Personas**: Rahul (Delivery partner), Asha (Home entrepreneur), Imran (Cab driver), Neha (Freelancer), Rajesh (Small business owner).
-- [x] **Protection Recovery Lab**: 6 real-world shocks (40% income drop, ₹1,500 medical emergency, ₹1,200 vehicle repair, missed week ₹0, 25% seasonal slowdown, +30% festival peak) + custom sliders + before/after revised schedule.
-- [x] **Jeevan360 Bharat Mode**: Instant English (`EN`) & Hindi (`हिन्दी`) switching with simplified terminology and Indian `₹` (`en-IN`) formatting.
-- [x] **Smart Nudge Centre**: Slide-over drawer with simulated WhatsApp message previews, deadline reminders, shortfall alerts, and weekly suggestions.
-- [x] **2-Minute Hackathon Judge Walkthrough**: No-login guided 6-step interactive presentation mode covering problem → APE → shock → recovery → Bharat Mode → Insurer value.
-- [x] **Insurer Intelligence Dashboard**: Transparent 15-profile synthetic portfolio simulation with segment filters, macro shock slider, Concept Note §08 pilot impact modeller, risk tiers, and CSV report export.
+- [x] **P0.1 Deadline-Aware APE 2.1**: Overdue, same-day, and partial-week deadlines strictly constrain adaptive, fixed, catch-up, and forecast-band calculations so post-deadline weeks never count toward due-date readiness.
+- [x] **P0.2 Database Security Lockdown**: Dropped direct-write RLS policies; all mutations flow exclusively through row-locked `SECURITY DEFINER` RPCs (`create_active_cycle`, `update_cycle_assumptions_and_weeks`, `record_week_contribution`, `undo_last_contribution`).
+- [x] **P0.3 Verified Deficit-Aware Recovery Math**: Recomputes resulting APE plan accounting for existing deficits, essentials, buffers, cap%, and eligible weeks before claiming gap closure; removed misleading "pausing is completely safe" phrasing.
+- [x] **P0.4 Cloud Concurrency & Isolation**: Serialized PATCH queue with monotonic version check, rapid-click duplicate-recording guard, authoritative DB reloads, explicit cloud-init error handling (no silent fallback to guest demo), and sandboxed Judge Mode.
+- [x] **P1 Forecasting & Insurer Credibility**: History-informed forecasting when ≥2 weeks are recorded, explicit forecast source labels (`deterministic_stress` / `user_assumptions` / `history_informed`), and Catch-Up benchmark added to Insurer Intelligence Dashboard.
+- [x] **P2 Login UI & Design System**: Upgraded `/login` to the V4 Obsidian-Emerald-Ivory-Gold visual system.
+- [x] **P3 CI & Docs**: Added `.github/workflows/ci.yml` and updated `README.md` with exact Google Cloud OAuth + Supabase configuration steps.
 
-## Pending Deployment Steps
+## Remaining Blockers / Manual Configuration
 
-- [ ] Configure Google Cloud OAuth Client ID/Secret in Supabase Dashboard
+- [ ] Add Google Cloud OAuth Client ID & Secret in Supabase Dashboard to test live Google Sign-In end-to-end
 - [ ] Merge `feature/jeevan360-v4` into `main` (requires explicit user approval) and deploy to Vercel

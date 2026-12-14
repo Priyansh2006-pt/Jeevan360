@@ -59,7 +59,7 @@ export default function LoginPage() {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
       setError(
-        "Supabase credentials are not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local (with Google provider enabled in Supabase Auth) to use Google Sign-In."
+        "Supabase credentials are not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local and enable Google OAuth in Supabase Auth."
       );
       return;
     }
@@ -77,11 +77,13 @@ export default function LoginPage() {
         },
       });
       if (oauthErr) {
-        setError(oauthErr.message);
+        setError(
+          `${oauthErr.message}. Ensure Google provider is enabled in Supabase Authentication → Providers.`
+        );
         setGoogleBusy(false);
       }
     } catch {
-      setError("Failed to start Google sign-in.");
+      setError("Failed to initiate Google OAuth sign-in.");
       setGoogleBusy(false);
     }
   }
@@ -94,7 +96,7 @@ export default function LoginPage() {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
       setError(
-        "Supabase is not configured in this environment. You can explore the full platform immediately in Demo Mode."
+        "Supabase is not configured in this environment. You can explore Jeevan360 immediately in Interactive Demo Mode."
       );
       return;
     }
@@ -116,7 +118,7 @@ export default function LoginPage() {
           setError(signUpErr.message);
         } else {
           setStatus(
-            "Account created! Check your inbox if email verification is enabled, or sign in now."
+            "Account created. Check your inbox if email verification is enabled, or sign in now."
           );
         }
       } else {
@@ -137,18 +139,20 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[var(--paper)]">
-      {/* Left Brand Showcase */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#0d2820] via-[#143a30] to-[#1a5242] text-white p-8 sm:p-12 flex flex-col justify-between">
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[var(--ivory)]">
+      {/* Left Obsidian & Champagne Gold Showcase */}
+      <div className="relative overflow-hidden bg-[var(--obsidian)] text-white p-8 sm:p-12 flex flex-col justify-between">
         <div
           className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full opacity-20 blur-3xl"
-          style={{ background: "radial-gradient(circle, #a5e1bc, transparent)" }}
+          style={{
+            background: "radial-gradient(circle, #d4af5e, transparent)",
+          }}
         />
         <div className="relative z-10 flex items-center justify-between">
           <BrandLogo />
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-medium text-[#d7ebe0] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 hover:bg-white/14 px-3.5 py-1.5 text-xs font-medium text-[#d7ebe0] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Workspace
@@ -156,66 +160,73 @@ export default function LoginPage() {
         </div>
 
         <div className="relative z-10 my-12 max-w-md space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold text-[#a5e1bc]">
-            <Sparkles className="w-3.5 h-3.5" />
-            SBI Life IdeationX 3.0 Prototype
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#d4af5e]/35 bg-[#d4af5e]/12 px-3 py-1 text-[11px] font-semibold text-[#f4dfb0]">
+            <Sparkles className="w-3.5 h-3.5 text-[#d4af5e]" />
+            SBI Life IdeationX 3.0 · V4.1
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-[1.12]">
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.1]">
             Income changes.
             <br />
-            <span className="text-[#a5e1bc]">Protection shouldn&apos;t.</span>
+            <span className="text-[#d4af5e]">Protection shouldn&apos;t.</span>
           </h1>
 
-          <p className="text-sm text-[#c8ded3] leading-relaxed">
-            Jeevan360&apos;s Adaptive Protection Engine helps gig workers and
-            irregular-income families prepare for life insurance premiums at
-            their own pace—without ever putting essentials at risk.
+          <p className="text-sm text-[#c4dbd0] leading-relaxed">
+            Sign in to save your Adaptive Protection Engine cycles in Supabase
+            PostgreSQL with strict Row Level Security and database-enforced
+            affordability guardrails.
           </p>
 
           <div className="space-y-3 pt-2">
             {[
-              "Essentials-first affordability guardrails (₹0 in tight weeks)",
-              "Early shortfall warnings & non-destructive shock testing",
-              "Zero auto-debits, zero loans, zero contract modifications",
+              "Essentials-first affordability guardrails enforced at DB & API level",
+              "Deadline-aware APE 2.1 with verified recovery math",
+              "Zero auto-debits, zero micro-loans, zero contract alterations",
             ].map((item) => (
               <div
                 key={item}
                 className="flex items-start gap-2.5 text-xs text-[#e1f1e8]"
               >
-                <CheckCircle2 className="w-4 h-4 text-[#a5e1bc] shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-[#d4af5e] shrink-0 mt-0.5" />
                 <span>{item}</span>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="relative z-10 text-[11px] text-[#9ebfb0] border-t border-white/10 pt-4">
-          Independent student prototype for SBI Life IdeationX 3.0. Uses
-          simulated financial &amp; insurance data only.
+        <div className="relative z-10 text-[11px] text-[#7ea596] border-t border-white/10 pt-4">
+          Independent student prototype for SBI Life IdeationX 3.0. Simulated
+          financial &amp; insurance data only.
         </div>
       </div>
 
-      {/* Right Auth Panel */}
+      {/* Right Editorial Ivory Auth Card */}
       <div className="flex flex-col justify-center items-center p-6 sm:p-12">
-        <div className="w-full max-w-[420px] rounded-2xl border border-[var(--line)] bg-white p-7 sm:p-8 shadow-[0_12px_40px_-16px_rgba(20,58,48,0.14)]">
-          <div className="flex items-center gap-2 text-[var(--green)] text-[11px] font-bold uppercase tracking-[1.4px] mb-1.5">
+        <div className="w-full max-w-[420px] rounded-3xl border border-[var(--line)] bg-white p-7 sm:p-8 shadow-[0_18px_48px_-24px_rgba(9,30,24,0.18)]">
+          <div className="flex items-center gap-2 text-[var(--gold)] text-[10px] font-bold uppercase tracking-[1.6px] mb-1.5">
             <ShieldCheck className="w-4 h-4" />
-            Secure Account Access
+            Supabase Cloud Persistence
           </div>
           <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)]">
-            {mode === "signin" ? "Welcome back" : "Create your account"}
+            {mode === "signin" ? "Sign in to Jeevan360" : "Create your account"}
           </h2>
           <p className="text-xs text-[var(--muted)] mt-1">
-            Sign in with Google or email to sync your protection cycles across
-            devices via Supabase.
+            Continue with Google or email. Authenticated data stays isolated
+            from local guest demos.
           </p>
 
           {!supabaseEnabled && (
             <div className="mt-4 rounded-xl border border-[var(--amber-line)] bg-[var(--amber-bg)] p-3 text-xs text-[var(--amber)] leading-relaxed">
-              <strong>Demo Mode Active:</strong> Add your Supabase keys in{" "}
-              <code className="font-mono text-[11px]">.env.local</code> to
-              activate live Google OAuth &amp; cloud persistence.
+              <strong>Supabase not configured:</strong> Add{" "}
+              <code className="font-mono text-[11px]">
+                NEXT_PUBLIC_SUPABASE_URL
+              </code>{" "}
+              and{" "}
+              <code className="font-mono text-[11px]">
+                NEXT_PUBLIC_SUPABASE_ANON_KEY
+              </code>{" "}
+              in <code className="font-mono text-[11px]">.env.local</code> to
+              enable live sign-in.
             </div>
           )}
 
@@ -227,7 +238,7 @@ export default function LoginPage() {
               size="lg"
               onClick={handleGoogleLogin}
               disabled={googleBusy}
-              className="w-full h-11 rounded-xl border-[#cfdcd4] bg-white hover:bg-[#f4f8f5] text-[var(--ink)] font-semibold shadow-xs"
+              className="w-full h-11 rounded-xl border-[var(--line)] bg-white hover:bg-[var(--ivory)] text-[var(--ink)] font-semibold"
             >
               <GoogleIcon />
               <span>
@@ -240,7 +251,7 @@ export default function LoginPage() {
             <div className="absolute inset-0 flex items-center">
               <span className="w-full border-t border-[var(--line)]" />
             </div>
-            <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
+            <div className="relative flex justify-center text-[10px] uppercase tracking-[1.2px]">
               <span className="bg-white px-2.5 text-[var(--muted)]">
                 Or continue with email
               </span>
@@ -295,7 +306,7 @@ export default function LoginPage() {
 
             {error && (
               <div
-                className="rounded-lg bg-[#fdf2ef] border border-[#f2cfc6] px-3 py-2 text-xs text-[var(--danger)] font-medium"
+                className="rounded-xl bg-[#fdf2ef] border border-[#f2cfc6] px-3 py-2 text-xs text-[var(--danger)] font-medium"
                 role="alert"
               >
                 {error}
@@ -303,7 +314,7 @@ export default function LoginPage() {
             )}
             {status && (
               <div
-                className="rounded-lg bg-[var(--light)] border border-[#cfe5d7] px-3 py-2 text-xs text-[var(--green)] font-medium"
+                className="rounded-xl bg-[var(--light)] border border-[#cfe5d7] px-3 py-2 text-xs text-[var(--green)] font-medium"
                 role="status"
               >
                 {status}
@@ -315,7 +326,7 @@ export default function LoginPage() {
               variant="default"
               size="lg"
               disabled={busy || !supabaseEnabled}
-              className="w-full h-11 rounded-xl shadow-xs"
+              className="w-full h-11 rounded-xl bg-[var(--obsidian)] hover:bg-[var(--obsidian-soft)] text-white border-0"
             >
               {busy
                 ? "Authenticating..."
@@ -325,15 +336,15 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-4">
+          <div className="mt-3.5">
             <Link href="/" className="block">
               <Button
                 type="button"
-                variant="secondary"
+                variant="outline"
                 size="lg"
-                className="w-full h-10 rounded-xl"
+                className="w-full h-10 rounded-xl border-[var(--gold-line)] bg-[var(--gold-soft)] hover:bg-[#efe4cc] text-[var(--ink)]"
               >
-                Skip &amp; Explore Live Demo as Rahul
+                Explore Interactive Demo (No Sign-In)
               </Button>
             </Link>
           </div>

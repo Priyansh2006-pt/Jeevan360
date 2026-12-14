@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -56,6 +57,7 @@ interface WorkspaceContextValue {
   setNudgeOpen: (open: boolean) => void;
   judgeModeOpen: boolean;
   setJudgeModeOpen: (open: boolean) => void;
+  isSandboxActive: boolean;
   // Shock preview (non-destructive)
   activeShock: ShockConfig | null;
   shockedPlan: ApeComputation | null;
@@ -76,6 +78,7 @@ interface WorkspaceContextValue {
   mode: "demo" | "cloud";
   syncStatus: SyncStatus;
   syncError: string | null;
+  isRecording: boolean;
   retryCloudSync: () => Promise<void>;
   supabaseEnabled: boolean;
   user: AuthProfile | null;
@@ -155,15 +158,47 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("dashboard");
   const [lang, setLangState] = useState<BharatLang>("en");
   const [nudgeOpen, setNudgeOpen] = useState(false);
-  const [judgeModeOpen, setJudgeModeOpen] = useState(false);
+  const [judgeModeOpen, setJudgeModeOpenState] = useState(false);
   const [activeShock, setActiveShock] = useState<ShockConfig | null>(null);
   const [user, setUser] = useState<AuthProfile | null>(null);
   const [mode, setMode] = useState<"demo" | "cloud">("demo");
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Concurrency & isolation refs
+  const mutationSeqRef = useRef(0);
+  const patchQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const isRecordingRef = useRef(false);
+  const sandboxSnapshotRef = useRef<{
+    cycle: CycleState;
+    shock: ShockConfig | null;
+  } | null>(null);
+
   const supabaseEnabled = isSupabaseConfigured();
+  const isSandboxActive = judgeModeOpen;
+
+  const setJudgeModeOpen = useCallback(
+    (open: boolean) => {
+      if (open && !judgeModeOpen) {
+        // Snapshot real user/demo state so Judge Mode runs in an isolated sandbox
+        sandboxSnapshotRef.current = {
+          cycle,
+          shock: activeShock,
+        };
+        setJudgeModeOpenState(true);
+      } else if (!open && judgeModeOpen) {
+        if (sandboxSnapshotRef.current) {
+          setCycle(sandboxSnapshotRef.current.cycle);
+          setActiveShock(sandboxSnapshotRef.current.shock);
+          sandboxSnapshotRef.current = null;
+        }
+        setJudgeModeOpenState(false);
+      }
+    },
+    [judgeModeOpen, cycle, activeShock]
+  );
 
   const setLang = useCallback((nextLang: BharatLang) => {
     setLangState(nextLang);
@@ -181,13 +216,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/cycles", { cache: "no-store" });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Unable to sync cloud workspace.");
+        throw new Error(err.error || "Unable to load your saved cloud workspace.");
       }
       const json = (await res.json()) as { cycle: CycleState };
       setCycle(json.cycle);
       setMode("cloud");
       setSyncStatus("saved");
     } catch (e) {
+      // Stay in cloud mode with explicit error—never silently enter guest demo
+      setMode("cloud");
       setSyncStatus("error");
       setSyncError(e instanceof Error ? e.message : "Cloud sync failed.");
     }
@@ -212,6 +249,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         } = await supabase.auth.getUser();
         if (mounted && authUser) {
           // Strict isolation: authenticated users NEVER read guest localStorage
+          setMode("cloud");
           setUser({
             email: authUser.email ?? "",
             name:
@@ -249,38 +287,54 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return computeAdaptivePlan(simulatedCycle);
   }, [cycle, activeShock]);
 
-  const syncPatchWithRollback = useCallback(
-    async (
-      cycleId: string,
-      payload: Record<string, unknown>,
-      previous: CycleState
-    ) => {
+  /**
+   * Serialized cloud PATCH queue with monotonic sequence guard so overlapping
+   * mutations never apply stale responses or roll back newer edits.
+   */
+  const enqueueCloudPatch = useCallback(
+    (cycleId: string, payload: Record<string, unknown>) => {
+      const seq = ++mutationSeqRef.current;
       setSyncStatus("syncing");
       setSyncError(null);
-      try {
-        const res = await fetch(`/api/cycles/${cycleId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) {
+
+      patchQueueRef.current = patchQueueRef.current.then(async () => {
+        try {
+          const res = await fetch(`/api/cycles/${cycleId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
           const json = await res.json().catch(() => ({}));
-          throw new Error(json.error || "Cloud save failed.");
+          if (!res.ok) {
+            throw new Error(json.error || "Cloud save failed.");
+          }
+          // Only apply authoritative response if this is still the latest mutation
+          if (seq === mutationSeqRef.current) {
+            if (json.cycle) setCycle(json.cycle as CycleState);
+            setSyncStatus("saved");
+          }
+        } catch (e) {
+          if (seq === mutationSeqRef.current) {
+            setSyncStatus("error");
+            setSyncError(e instanceof Error ? e.message : "Cloud save failed.");
+            // Re-fetch authoritative state from DB rather than rolling back to stale snapshot
+            await refreshCloudCycle();
+          }
         }
-        setSyncStatus("saved");
-      } catch (e) {
-        // Rollback optimistic update on failure
-        setCycle(previous);
-        setSyncStatus("error");
-        setSyncError(e instanceof Error ? e.message : "Cloud save failed.");
-      }
+      });
+
+      return patchQueueRef.current;
     },
-    []
+    [refreshCloudCycle]
   );
 
   const selectPersona = useCallback(
     async (personaKey: Exclude<PersonaKey, "custom">) => {
       setActiveShock(null);
+      if (isSandboxActive) {
+        setCycle(createCycleFromPersona(personaKey));
+        return;
+      }
       if (mode === "cloud") {
         setSyncStatus("syncing");
         setSyncError(null);
@@ -307,12 +361,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setCycle(next);
       saveDemoCycle(next);
     },
-    [mode]
+    [mode, isSandboxActive]
   );
 
   const selectScenario = useCallback(
     async (scenario: Exclude<ScenarioKey, "custom">) => {
       setActiveShock(null);
+      if (isSandboxActive) {
+        setCycle(createFreshCycle(scenario, cycle.personaKey));
+        return;
+      }
       if (mode === "cloud") {
         setSyncStatus("syncing");
         setSyncError(null);
@@ -339,7 +397,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setCycle(next);
       saveDemoCycle(next);
     },
-    [mode, cycle.personaKey]
+    [mode, isSandboxActive, cycle.personaKey]
   );
 
   const updateAssumption = useCallback(
@@ -358,15 +416,18 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           next = { ...prev, [field]: clampInt(value, min, max) };
         }
 
+        if (isSandboxActive) {
+          return next;
+        }
         if (mode === "demo") {
           saveDemoCycle(next);
         } else if (prev.id) {
-          void syncPatchWithRollback(prev.id, { [field]: next[field] }, prev);
+          void enqueueCloudPatch(prev.id, { [field]: next[field] });
         }
         return next;
       });
     },
-    [mode, syncPatchWithRollback]
+    [mode, isSandboxActive, enqueueCloudPatch]
   );
 
   const updateWeekRow = useCallback(
@@ -382,47 +443,58 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             : r
         );
         const next: CycleState = { ...prev, rows };
+        if (isSandboxActive) {
+          return next;
+        }
         if (mode === "demo") {
           saveDemoCycle(next);
         } else if (prev.id) {
-          void syncPatchWithRollback(prev.id, { rows }, prev);
+          void enqueueCloudPatch(prev.id, { rows });
         }
         return next;
       });
     },
-    [mode, syncPatchWithRollback]
+    [mode, isSandboxActive, enqueueCloudPatch]
   );
 
   const applyActiveShockToCycle = useCallback(async () => {
     if (!activeShock) return;
-    const previous = cycle;
     const next = applyShockSimulation(cycle, activeShock);
     setCycle(next);
     setActiveShock(null);
+    if (isSandboxActive) return;
     if (mode === "demo") {
       saveDemoCycle(next);
     } else if (cycle.id) {
-      await syncPatchWithRollback(cycle.id, { rows: next.rows }, previous);
+      await enqueueCloudPatch(cycle.id, { rows: next.rows });
     }
-  }, [activeShock, cycle, mode, syncPatchWithRollback]);
+  }, [activeShock, cycle, mode, isSandboxActive, enqueueCloudPatch]);
 
   const recordWeek = useCallback(
     async (amount: number): Promise<{ ok: boolean; message: string }> => {
+      if (isRecordingRef.current) {
+        return { ok: false, message: "Recording in progress..." };
+      }
+
       const check = validateContribution(cycle, amount);
       if (!check.valid) {
         return { ok: false, message: check.error };
       }
 
-      if (mode === "cloud" && cycle.id) {
-        setSyncStatus("syncing");
-        setSyncError(null);
-        try {
+      isRecordingRef.current = true;
+      setIsRecording(true);
+      try {
+        if (!isSandboxActive && mode === "cloud" && cycle.id) {
+          // Wait for any pending week-estimate PATCH to land before recording
+          await patchQueueRef.current;
+          setSyncStatus("syncing");
+          setSyncError(null);
           const res = await fetch(`/api/cycles/${cycle.id}/records`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ contribution: amount }),
           });
-          const json = await res.json();
+          const json = await res.json().catch(() => ({}));
           if (!res.ok) {
             setSyncStatus("error");
             setSyncError(json.error ?? "Failed to record week.");
@@ -431,44 +503,47 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               message: json.error ?? "Failed to record week.",
             };
           }
-          setCycle(json.cycle);
+          setCycle(json.cycle as CycleState);
           setActiveShock(null);
           setSyncStatus("saved");
           return {
             ok: true,
             message: `Week ${cycle.records.length + 1} recorded: ₹${amount.toLocaleString("en-IN")} (saved to Supabase).`,
           };
-        } catch {
-          setSyncStatus("error");
-          setSyncError("Network error while recording week.");
-          return { ok: false, message: "Network error while recording week." };
         }
-      }
 
-      const weekIdx = cycle.records.length;
-      const [income, cost] = cycle.rows[weekIdx];
-      const next: CycleState = {
-        ...cycle,
-        records: [
-          ...cycle.records,
-          {
-            week: weekIdx + 1,
-            income,
-            cost,
-            contribution: amount,
-            recordedAt: new Date().toISOString(),
-          },
-        ],
-      };
-      setCycle(next);
-      saveDemoCycle(next);
-      setActiveShock(null);
-      return {
-        ok: true,
-        message: `Week ${weekIdx + 1} recorded: ₹${amount.toLocaleString("en-IN")} (simulation only).`,
-      };
+        const weekIdx = cycle.records.length;
+        const [income, cost] = cycle.rows[weekIdx];
+        const next: CycleState = {
+          ...cycle,
+          records: [
+            ...cycle.records,
+            {
+              week: weekIdx + 1,
+              income,
+              cost,
+              contribution: amount,
+              recordedAt: new Date().toISOString(),
+            },
+          ],
+        };
+        setCycle(next);
+        if (!isSandboxActive) saveDemoCycle(next);
+        setActiveShock(null);
+        return {
+          ok: true,
+          message: `Week ${weekIdx + 1} recorded: ₹${amount.toLocaleString("en-IN")} (simulation only).`,
+        };
+      } catch {
+        setSyncStatus("error");
+        setSyncError("Network error while recording week.");
+        return { ok: false, message: "Network error while recording week." };
+      } finally {
+        isRecordingRef.current = false;
+        setIsRecording(false);
+      }
     },
-    [cycle, mode]
+    [cycle, mode, isSandboxActive]
   );
 
   const undoLastWeek = useCallback(async (): Promise<{
@@ -479,17 +554,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, message: "No recorded weeks to undo." };
     }
 
-    if (mode === "cloud" && cycle.id) {
+    if (!isSandboxActive && mode === "cloud" && cycle.id) {
+      await patchQueueRef.current;
       setSyncStatus("syncing");
       try {
         const res = await fetch(`/api/cycles/${cycle.id}/records`, {
           method: "DELETE",
         });
+        const json = await res.json().catch(() => ({}));
         if (!res.ok) {
           setSyncStatus("error");
-          return { ok: false, message: "Could not undo last record." };
+          return { ok: false, message: json.error ?? "Could not undo last record." };
         }
-        await refreshCloudCycle();
+        if (json.cycle) {
+          setCycle(json.cycle as CycleState);
+          setSyncStatus("saved");
+        } else {
+          await refreshCloudCycle();
+        }
         return { ok: true, message: "Last simulated record removed." };
       } catch {
         setSyncStatus("error");
@@ -502,9 +584,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       records: cycle.records.slice(0, -1),
     };
     setCycle(next);
-    saveDemoCycle(next);
+    if (!isSandboxActive) saveDemoCycle(next);
     return { ok: true, message: "Last simulated record removed." };
-  }, [cycle, mode, refreshCloudCycle]);
+  }, [cycle, mode, isSandboxActive, refreshCloudCycle]);
 
   const resetDemo = useCallback(async () => {
     await selectPersona("rahul");
@@ -519,7 +601,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setMode("demo");
     setSyncStatus("idle");
     setSyncError(null);
-    // Clean separation: load isolated guest demo cycle on sign out
+    sandboxSnapshotRef.current = null;
+    setJudgeModeOpenState(false);
     setCycle(loadValidatedDemoCycle());
   }, []);
 
@@ -536,6 +619,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setNudgeOpen,
         judgeModeOpen,
         setJudgeModeOpen,
+        isSandboxActive,
         activeShock,
         shockedPlan,
         setActiveShock,
@@ -550,6 +634,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         mode,
         syncStatus,
         syncError,
+        isRecording,
         retryCloudSync: refreshCloudCycle,
         supabaseEnabled,
         user,

@@ -19,10 +19,13 @@ export interface SyntheticPolicyholder {
   segmentLabel: string;
   monthlyPremium: number;
   adaptiveForecast: number;
+  catchUpForecast: number;
   fixedForecast: number;
   adaptiveGap: number;
+  catchUpGap: number;
   fixedGap: number;
   adaptiveReady: boolean;
+  catchUpReady: boolean;
   fixedReady: boolean;
   riskTier: RiskTier;
   recommendedAction: string;
@@ -31,13 +34,16 @@ export interface SyntheticPolicyholder {
 export interface PortfolioSummary {
   totalPolicies: number;
   adaptiveReadyCount: number;
+  catchUpReadyCount: number;
   fixedReadyCount: number;
   adaptiveReadyRatePct: number;
+  catchUpReadyRatePct: number;
   fixedReadyRatePct: number;
   simulatedLiftPp: number;
   earlyWarningCount: number;
   totalMonthlyPremiumAtStake: number;
   adaptiveCoveredPremium: number;
+  catchUpCoveredPremium: number;
   fixedCoveredPremium: number;
   tierDistribution: {
     ready: number;
@@ -259,6 +265,7 @@ export function simulateSyntheticPortfolio(
 
     const plan = computeAdaptivePlan(cycle);
     const adaptiveReady = plan.gap === 0;
+    const catchUpReady = plan.catchUpGap === 0;
     const fixedReady = plan.fixedGap === 0;
     const readinessRatio = plan.forecast / seed.premium;
 
@@ -280,10 +287,13 @@ export function simulateSyntheticPortfolio(
       segmentLabel: seed.segmentLabel,
       monthlyPremium: seed.premium,
       adaptiveForecast: plan.forecast,
+      catchUpForecast: plan.catchUpForecast,
       fixedForecast: plan.fixedForecast,
       adaptiveGap: plan.gap,
+      catchUpGap: plan.catchUpGap,
       fixedGap: plan.fixedGap,
       adaptiveReady,
+      catchUpReady,
       fixedReady,
       riskTier,
       recommendedAction,
@@ -292,9 +302,13 @@ export function simulateSyntheticPortfolio(
 
   const totalPolicies = policies.length;
   const adaptiveReadyCount = policies.filter((p) => p.adaptiveReady).length;
+  const catchUpReadyCount = policies.filter((p) => p.catchUpReady).length;
   const fixedReadyCount = policies.filter((p) => p.fixedReady).length;
   const adaptiveReadyRatePct = totalPolicies
     ? Math.round((adaptiveReadyCount / totalPolicies) * 100)
+    : 0;
+  const catchUpReadyRatePct = totalPolicies
+    ? Math.round((catchUpReadyCount / totalPolicies) * 100)
     : 0;
   const fixedReadyRatePct = totalPolicies
     ? Math.round((fixedReadyCount / totalPolicies) * 100)
@@ -303,8 +317,10 @@ export function simulateSyntheticPortfolio(
   return {
     totalPolicies,
     adaptiveReadyCount,
+    catchUpReadyCount,
     fixedReadyCount,
     adaptiveReadyRatePct,
+    catchUpReadyRatePct,
     fixedReadyRatePct,
     simulatedLiftPp: adaptiveReadyRatePct - fixedReadyRatePct,
     earlyWarningCount: policies.filter((p) => p.riskTier !== "ready").length,
@@ -313,6 +329,7 @@ export function simulateSyntheticPortfolio(
       0
     ),
     adaptiveCoveredPremium: policies.reduce((s, p) => s + p.adaptiveForecast, 0),
+    catchUpCoveredPremium: policies.reduce((s, p) => s + p.catchUpForecast, 0),
     fixedCoveredPremium: policies.reduce((s, p) => s + p.fixedForecast, 0),
     tierDistribution: {
       ready: policies.filter((p) => p.riskTier === "ready").length,

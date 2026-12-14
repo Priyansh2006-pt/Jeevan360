@@ -435,11 +435,13 @@ export function OverviewTab() {
                       {band.label}{" "}
                       <span className="font-normal text-[var(--muted)]">
                         (
-                        {band.label === "conservative"
-                          ? "−20% income"
-                          : band.label === "expected"
-                            ? "current estimates"
-                            : "+15% income"}
+                        {band.sourceLabel === "history_informed"
+                          ? "history-informed"
+                          : band.sourceLabel === "user_assumptions"
+                            ? "user assumptions"
+                            : band.label === "conservative"
+                              ? "−20% deterministic stress"
+                              : "+15% deterministic stress"}
                         )
                       </span>
                     </span>

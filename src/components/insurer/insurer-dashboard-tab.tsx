@@ -66,6 +66,7 @@ export function InsurerDashboardTab() {
     {
       name: "Policies Ready (%)",
       Fixed: summary.fixedReadyRatePct,
+      CatchUp: summary.catchUpReadyRatePct,
       Adaptive: summary.adaptiveReadyRatePct,
     },
     {
@@ -73,6 +74,13 @@ export function InsurerDashboardTab() {
       Fixed: summary.totalMonthlyPremiumAtStake
         ? Math.round(
             (summary.fixedCoveredPremium / summary.totalMonthlyPremiumAtStake) *
+              100
+          )
+        : 0,
+      CatchUp: summary.totalMonthlyPremiumAtStake
+        ? Math.round(
+            (summary.catchUpCoveredPremium /
+              summary.totalMonthlyPremiumAtStake) *
               100
           )
         : 0,
@@ -288,13 +296,20 @@ export function InsurerDashboardTab() {
                   dataKey="Fixed"
                   fill="#a6b3ad"
                   radius={[6, 6, 0, 0]}
-                  maxBarSize={42}
+                  maxBarSize={36}
+                />
+                <Bar
+                  dataKey="CatchUp"
+                  name="Reactive Catch-Up"
+                  fill="#c49a45"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={36}
                 />
                 <Bar
                   dataKey="Adaptive"
                   fill="#0f5c45"
                   radius={[6, 6, 0, 0]}
-                  maxBarSize={42}
+                  maxBarSize={36}
                 />
               </BarChart>
             </ResponsiveContainer>

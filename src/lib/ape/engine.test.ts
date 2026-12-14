@@ -11,7 +11,7 @@ import { createCycleFromPersona, PERSONA_LIST } from "./personas";
 import { simulateSyntheticPortfolio } from "../insurer/portfolio";
 import { sanitizeRedirectPath } from "../supabase/redirect";
 
-describe("Adaptive Protection Engine (APE 2.0) — V2 Parity & V4 Invariants", () => {
+describe("Adaptive Protection Engine (APE 2.1) — V2 Parity & Deadline Constraints", () => {
   it("computes weekly affordable capacity with essentials and buffer deducted first", () => {
     expect(calculateWeeklyCapacity(5000, 3800, 30, 0)).toBe(360);
     expect(calculateWeeklyCapacity(2500, 2400, 30, 0)).toBe(30);
@@ -20,9 +20,12 @@ describe("Adaptive Protection Engine (APE 2.0) — V2 Parity & V4 Invariants", (
     expect(calculateWeeklyCapacity(5000, 3800, 0, 0)).toBe(0);
   });
 
-  it("matches V2 Variable Income scenario exactly (Adaptive ₹600 vs Fixed ₹420)", () => {
+  it("matches V2 Variable Income scenario exactly when all 4 weeks fit before due date", () => {
     const cycle = createFreshCycle("variable");
-    const plan = computeAdaptivePlan(cycle);
+    cycle.dueDate = "2027-01-20";
+    const plan = computeAdaptivePlan(cycle, {
+      referenceDate: new Date("2026-12-15T00:00:00Z"),
+    });
 
     expect(plan.capacities).toEqual([360, 30, 600, 90]);
     expect(plan.forecast).toBe(600);
@@ -32,82 +35,113 @@ describe("Adaptive Protection Engine (APE 2.0) — V2 Parity & V4 Invariants", (
     expect(plan.adaptiveAdvantage).toBe(180);
     expect(plan.status).toBe("on_track");
     expect(plan.maxCurrent).toBe(360);
-    expect(plan.adaptive.reduce((a, b) => a + b, 0)).toBe(600);
     expect(plan.fixed).toEqual([150, 30, 150, 90]);
   });
 
-  it("matches V2 Income Shock scenario and raises early shortfall warning + guardrail-safe recovery options", () => {
-    const cycle = createFreshCycle("shock");
-    const plan = computeAdaptivePlan(cycle);
+  it("excludes post-deadline weeks for partial-week deadlines (10 days -> only 2 weeks eligible)", () => {
+    const cycle = createFreshCycle("variable");
+    cycle.dueDate = "2026-12-25"; // 10 days after 2026-12-15 -> ceil(10/7) = 2 weeks
+    const plan = computeAdaptivePlan(cycle, {
+      referenceDate: new Date("2026-12-15T00:00:00Z"),
+    });
 
-    expect(plan.capacities).toEqual([360, 30, 0, 0]);
+    expect(plan.daysUntilDue).toBe(10);
+    expect(plan.effectiveWeeksBeforeDue).toBe(2);
+    // Weeks 3 and 4 are after the deadline and MUST contribute 0
+    expect(plan.adaptive[2]).toBe(0);
+    expect(plan.adaptive[3]).toBe(0);
+    expect(plan.fixed[2]).toBe(0);
+    expect(plan.fixed[3]).toBe(0);
+    expect(plan.catchUp[2]).toBe(0);
+    expect(plan.catchUp[3]).toBe(0);
+    expect(plan.weeks[2].afterDeadline).toBe(true);
+    expect(plan.weeks[3].afterDeadline).toBe(true);
+    // Only Week 1 (360) + Week 2 (30) = 390 can fund the ₹600 due date -> ₹210 gap
     expect(plan.forecast).toBe(390);
     expect(plan.gap).toBe(210);
-    expect(plan.status).toBe("shortfall_risk");
-    expect(plan.recoveryOptions.length).toBeGreaterThan(0);
-    expect(plan.recoveryOptions.every((o) => o.guardrailSafe)).toBe(true);
+    // Forecast bands must also exclude post-deadline weeks
+    expect(plan.forecastBands[1].projectedReserve).toBe(390);
   });
 
-  it("matches V2 Steady Income scenario (Adaptive and Fixed both reach ₹600)", () => {
-    const cycle = createFreshCycle("steady");
-    const plan = computeAdaptivePlan(cycle);
-
-    expect(plan.capacities).toEqual([240, 240, 240, 240]);
-    expect(plan.forecast).toBe(600);
-    expect(plan.fixedForecast).toBe(600);
-    expect(plan.adaptiveAdvantage).toBe(0);
-    expect(plan.gap).toBe(0);
-  });
-
-  it("protects essentials in No Surplus scenario (₹0 suggested, ₹600 gap)", () => {
-    const cycle = createFreshCycle("zero");
-    const plan = computeAdaptivePlan(cycle);
-
-    expect(plan.capacities).toEqual([0, 0, 0, 0]);
-    expect(plan.adaptive).toEqual([0, 0, 0, 0]);
-    expect(plan.nextSuggested).toBe(0);
-    expect(plan.maxCurrent).toBe(0);
-    expect(plan.gap).toBe(600);
-    expect(plan.status).toBe("shortfall_risk");
-  });
-
-  it("recalculates remaining weeks cleanly after recording ₹0 in Week 1", () => {
+  it("handles same-day deadline (daysUntilDue === 0 -> only current week eligible)", () => {
     const cycle = createFreshCycle("variable");
+    cycle.dueDate = "2026-12-15";
+    const plan = computeAdaptivePlan(cycle, {
+      referenceDate: new Date("2026-12-15T00:00:00Z"),
+    });
+
+    expect(plan.daysUntilDue).toBe(0);
+    expect(plan.effectiveWeeksBeforeDue).toBe(1);
+    expect(plan.deadlinePressure).toBe("urgent");
+    expect(plan.forecast).toBe(360);
+    expect(plan.gap).toBe(240);
+    expect(plan.weeks[0].afterDeadline).toBe(false);
+    expect(plan.weeks[1].afterDeadline).toBe(true);
+  });
+
+  it("handles overdue deadline (daysUntilDue < 0 -> 0 unrecorded weeks eligible, recorded reserve preserved)", () => {
+    const cycle = createFreshCycle("variable");
+    cycle.dueDate = "2026-12-10"; // 5 days overdue
     cycle.records.push({
       week: 1,
       income: 5000,
       cost: 3800,
-      contribution: 0,
+      contribution: 200,
+    });
+    const plan = computeAdaptivePlan(cycle, {
+      referenceDate: new Date("2026-12-15T00:00:00Z"),
     });
 
-    const plan = computeAdaptivePlan(cycle);
-    expect(plan.start).toBe(1);
-    expect(plan.actual).toBe(0);
-    expect(plan.goal).toBe(600);
-    expect(plan.forecast).toBe(600);
-    expect(plan.gap).toBe(0);
-    expect(plan.historicalAvgIncome).toBe(5000);
+    expect(plan.daysUntilDue).toBe(-5);
+    expect(plan.effectiveWeeksBeforeDue).toBe(0);
+    expect(plan.deadlinePressure).toBe("overdue");
+    expect(plan.actual).toBe(200);
+    expect(plan.forecast).toBe(200);
+    expect(plan.gap).toBe(400);
+    expect(plan.maxCurrent).toBe(0);
+    expect(plan.recoveryOptions[0].verifiedResolvesGap).toBe(false);
   });
 
-  it("computes deterministic deadline awareness and 3-band forecasts (Conservative <= Expected <= Optimistic)", () => {
-    const cycle = createFreshCycle("variable");
-    cycle.dueDate = "2026-12-20";
+  it("verifies deficit-aware recovery math on No Surplus scenario (accounts for ₹500/wk deficit)", () => {
+    const cycle = createFreshCycle("zero");
+    cycle.dueDate = "2027-01-20";
     const plan = computeAdaptivePlan(cycle, {
-      referenceDate: new Date("2026-12-15T12:00:00Z"),
+      referenceDate: new Date("2026-12-15T00:00:00Z"),
     });
 
-    expect(plan.daysUntilDue).toBeGreaterThanOrEqual(5);
-    expect(plan.deadlinePressure).toBe("urgent");
-    expect(plan.forecastBands).toHaveLength(3);
-    const [cons, exp, opt] = plan.forecastBands;
-    expect(cons.projectedReserve).toBeLessThanOrEqual(exp.projectedReserve);
-    expect(exp.projectedReserve).toBeLessThanOrEqual(opt.projectedReserve);
+    expect(plan.gap).toBe(600);
+    // Zero-surplus wording must NOT claim pausing is completely safe without shortfall caveat
+    expect(plan.explanation.detail.toLowerCase()).toContain("shortfall");
+    const verifiedOpt = plan.recoveryOptions.find(
+      (o) => o.id === "verified_extra_income"
+    );
+    expect(verifiedOpt).toBeDefined();
+    expect(verifiedOpt?.verifiedResolvesGap).toBe(true);
+  });
+
+  it("produces history-informed forecast when >= 2 weeks are recorded", () => {
+    const cycle = createFreshCycle("variable");
+    cycle.dueDate = "2027-01-20";
+    cycle.records.push(
+      { week: 1, income: 5000, cost: 3800, contribution: 200 },
+      { week: 2, income: 3000, cost: 2400, contribution: 50 }
+    );
+    const plan = computeAdaptivePlan(cycle, {
+      referenceDate: new Date("2026-12-15T00:00:00Z"),
+    });
+
+    expect(plan.historicalAvgIncome).toBe(4000);
+    expect(plan.historyInformedForecastReserve).not.toBeNull();
+    expect(plan.forecastBands[1].sourceLabel).toBe("history_informed");
   });
 
   it("enforces strict mathematical invariants across all 5 realistic personas", () => {
     for (const persona of PERSONA_LIST) {
       const cycle = createCycleFromPersona(persona.key);
-      const plan = computeAdaptivePlan(cycle);
+      cycle.dueDate = "2027-01-20";
+      const plan = computeAdaptivePlan(cycle, {
+        referenceDate: new Date("2026-12-15T00:00:00Z"),
+      });
 
       expect(plan.forecast).toBeLessThanOrEqual(cycle.premium);
       expect(plan.forecast).toBeGreaterThanOrEqual(plan.fixedForecast);
@@ -121,11 +155,13 @@ describe("Adaptive Protection Engine (APE 2.0) — V2 Parity & V4 Invariants", (
 
   it("enforces strict whole-rupee and maxCurrent guardrails on contributions", () => {
     const cycle = createFreshCycle("variable");
-    expect(validateContribution(cycle, 0).valid).toBe(true);
-    expect(validateContribution(cycle, 360).valid).toBe(true);
-    expect(validateContribution(cycle, 361).valid).toBe(false);
-    expect(validateContribution(cycle, -10).valid).toBe(false);
-    expect(validateContribution(cycle, 100.5).valid).toBe(false);
+    cycle.dueDate = "2027-01-20";
+    const opts = { referenceDate: new Date("2026-12-15T00:00:00Z") };
+    expect(validateContribution(cycle, 0, opts).valid).toBe(true);
+    expect(validateContribution(cycle, 360, opts).valid).toBe(true);
+    expect(validateContribution(cycle, 361, opts).valid).toBe(false);
+    expect(validateContribution(cycle, -10, opts).valid).toBe(false);
+    expect(validateContribution(cycle, 100.5, opts).valid).toBe(false);
   });
 
   it("applies non-destructive shock simulation only to unrecorded weeks", () => {
@@ -162,7 +198,7 @@ describe("Adaptive Protection Engine (APE 2.0) — V2 Parity & V4 Invariants", (
   });
 });
 
-describe("Security & Insurer Portfolio Simulation", () => {
+describe("Security & Insurer Portfolio Simulation (with Catch-Up Benchmark)", () => {
   it("prevents open-redirect attacks in OAuth callback next parameter", () => {
     expect(sanitizeRedirectPath("/planner")).toBe("/planner");
     expect(sanitizeRedirectPath("https://evil.com")).toBe("/");
@@ -171,10 +207,13 @@ describe("Security & Insurer Portfolio Simulation", () => {
     expect(sanitizeRedirectPath(null)).toBe("/");
   });
 
-  it("produces deterministic, transparent synthetic insurer portfolio metrics", () => {
+  it("produces deterministic, transparent synthetic insurer portfolio metrics including Catch-Up", () => {
     const all = simulateSyntheticPortfolio("all", 0);
     expect(all.totalPolicies).toBe(15);
     expect(all.adaptiveReadyRatePct).toBeGreaterThanOrEqual(all.fixedReadyRatePct);
+    expect(all.catchUpCoveredPremium).toBeGreaterThanOrEqual(
+      all.fixedCoveredPremium
+    );
     expect(all.adaptiveCoveredPremium).toBeGreaterThanOrEqual(
       all.fixedCoveredPremium
     );

@@ -63,6 +63,7 @@ export interface WeekBreakdown {
   disposableSurplus: number;
   capacity: number;
   status: "recorded" | "next" | "estimate";
+  afterDeadline: boolean;
   adaptiveContribution: number;
   fixedContribution: number;
   catchUpContribution: number;
@@ -73,6 +74,7 @@ export interface WeekBreakdown {
 
 export interface ForecastBand {
   label: "conservative" | "expected" | "optimistic";
+  sourceLabel: "deterministic_stress" | "user_assumptions" | "history_informed";
   incomeMultiplier: number;
   projectedReserve: number;
   projectedGap: number;
@@ -86,6 +88,7 @@ export interface RecoveryOption {
   detail: string;
   detailHi: string;
   impactLabel: string;
+  verifiedResolvesGap: boolean;
   guardrailSafe: true;
 }
 
@@ -123,6 +126,7 @@ export interface ApeComputation {
   deadlinePressure: DeadlinePressure;
   effectiveWeeksBeforeDue: number;
   historicalAvgIncome: number | null;
+  historyInformedForecastReserve: number | null;
   forecastBands: ForecastBand[];
   explanation: ApeExplanation;
   recoveryOptions: RecoveryOption[];
