@@ -21,7 +21,7 @@ interface AdaptiveVsFixedChartProps {
   premium: number;
 }
 
-export function AdaptiveVsFixedChart({
+export const AdaptiveVsFixedChart = React.memo(function AdaptiveVsFixedChart({
   weeks,
   opening,
   premium,
@@ -109,6 +109,7 @@ export function AdaptiveVsFixedChart({
             fill="url(#adaptiveAreaGrad)"
             dot={{ r: 4, fill: "#146a51", stroke: "#fff", strokeWidth: 2 }}
             activeDot={{ r: 6 }}
+            isAnimationActive={false}
           />
           <Area
             type="monotone"
@@ -118,9 +119,10 @@ export function AdaptiveVsFixedChart({
             strokeDasharray="5 4"
             fill="none"
             dot={{ r: 3, fill: "#90a59c" }}
+            isAnimationActive={false}
           />
         </AreaChart>
       </ResponsiveContainer>
     </div>
   );
-}
+});

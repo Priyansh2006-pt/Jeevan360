@@ -1,55 +1,63 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #133028;
-  --muted: #526860;
-  --green: #146a51;
-  --green-hover: #0f5641;
-  --mint: #a5e1bc;
-  --mint-bar: #7ec49f;
-  --light: #eaf5ee;
-  --paper: #f3f6f3;
-  --line: #dbe5df;
-  --amber: #8a5710;
-  --amber-bg: #fff8ea;
-  --amber-line: #eed8ad;
-  --dark: #103229;
-  --dark-surface: #1f4f41;
-  --danger: #a4422c;
+  /* Jeevan360 Signature Palette */
+  --obsidian: #071914;
+  --obsidian-soft: #0c261e;
+  --emerald: #103d30;
+  --emerald-mid: #165442;
+  --gold: #d6b975;
+  --gold-deep: #9c7d36;
+  --gold-soft: #f3ecda;
+  --gold-line: #dfd2b2;
+  --ivory: #f5f2e9;
+  --ivory-elevated: #fbf9f4;
+  --mint: #92e6bc;
+  --mint-bar: #5eb98d;
+
+  /* Semantic tokens */
+  --ink: #0a2019;
+  --muted: #52615b;
+  --green: #103d30;
+  --green-hover: #0a2b22;
+  --light: #e6f2ec;
+  --paper: #f5f2e9;
+  --line: #e2ddd0;
+  --amber: #8a5812;
+  --amber-bg: #fcf4e3;
+  --amber-line: #e6cfa0;
+  --dark: #071914;
+  --dark-surface: #103d30;
+  --danger: #9f3c28;
   --white: #ffffff;
 }
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-brand: var(--green);
-  --color-brand-hover: var(--green-hover);
-  --color-mint: var(--mint);
-  --color-mint-bar: var(--mint-bar);
-  --color-surface-light: var(--light);
-  --color-paper: var(--paper);
-  --color-line: var(--line);
-  --color-amber-text: var(--amber);
-  --color-amber-bg: var(--amber-bg);
-  --color-amber-line: var(--amber-line);
-  --color-forest: var(--dark);
-  --color-forest-active: var(--dark-surface);
-  --color-danger: var(--danger);
 }
 
 * {
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--paper);
+  background-color: var(--ivory);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: "Fraunces", Georgia, "Times New Roman", serif;
 }
 
 .tabular-nums {
@@ -60,12 +68,29 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 a:focus-visible {
-  outline: 3px solid #8bbfa8;
+  outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
 
-/* Custom range slider for Shock Simulator */
 input[type="range"] {
-  accent-color: var(--green);
+  accent-color: var(--emerald);
   cursor: pointer;
+}
+
+/* Safe area padding for mobile bottom navigation */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

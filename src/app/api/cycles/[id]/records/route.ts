@@ -2,12 +2,50 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { computeAdaptivePlan, validateContribution } from "@/lib/ape/engine";
-import { mapDbToCycleState } from "../../route";
-import { MAX_INR, type ScenarioKey } from "@/lib/ape/types";
+import {
+  mapDbToCycleState,
+  type DbCycleRow,
+  type DbRecordRow,
+  type DbWeekRow,
+} from "@/lib/supabase/mappers";
+import { MAX_INR } from "@/lib/ape/types";
 
 const RecordContributionSchema = z.object({
   contribution: z.number().int().min(0).max(MAX_INR),
 });
+
+async function fetchAuthoritativeCycle(
+  supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
+  cycleId: string,
+  userId: string
+) {
+  const [{ data: cycleRow }, { data: weeks }, { data: records }] =
+    await Promise.all([
+      supabase
+        .from("protection_cycles")
+        .select("*")
+        .eq("id", cycleId)
+        .eq("user_id", userId)
+        .single(),
+      supabase
+        .from("cycle_weeks")
+        .select("*")
+        .eq("cycle_id", cycleId)
+        .order("week_number", { ascending: true }),
+      supabase
+        .from("contribution_records")
+        .select("*")
+        .eq("cycle_id", cycleId)
+        .order("week_number", { ascending: true }),
+    ]);
+
+  if (!cycleRow) return null;
+  return mapDbToCycleState(
+    cycleRow as DbCycleRow,
+    (weeks ?? []) as DbWeekRow[],
+    (records ?? []) as DbRecordRow[]
+  );
+}
 
 export async function POST(
   request: Request,
@@ -16,7 +54,10 @@ export async function POST(
   const { id } = await context.params;
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
+    return NextResponse.json(
+      { error: "Supabase not configured" },
+      { status: 503 }
+    );
   }
 
   const {
@@ -35,47 +76,15 @@ export async function POST(
     );
   }
 
-  const [{ data: cycleRow }, { data: weeks }, { data: records }] =
-    await Promise.all([
-      supabase
-        .from("protection_cycles")
-        .select("*")
-        .eq("id", id)
-        .eq("user_id", user.id)
-        .single(),
-      supabase
-        .from("cycle_weeks")
-        .select("*")
-        .eq("cycle_id", id)
-        .order("week_number", { ascending: true }),
-      supabase
-        .from("contribution_records")
-        .select("*")
-        .eq("cycle_id", id)
-        .order("week_number", { ascending: true }),
-    ]);
-
-  if (!cycleRow) {
+  const currentCycle = await fetchAuthoritativeCycle(supabase, id, user.id);
+  if (!currentCycle) {
     return NextResponse.json({ error: "Cycle not found" }, { status: 404 });
   }
 
-  const cycle = mapDbToCycleState(
-    cycleRow as {
-      id: string;
-      title: string;
-      scenario_key: ScenarioKey;
-      premium_target_inr: number;
-      opening_reserve_inr: number;
-      surplus_cap_pct: number;
-      weekly_buffer_inr: number;
-      due_date: string | null;
-    },
-    weeks ?? [],
-    records ?? []
+  const validation = validateContribution(
+    currentCycle,
+    parsed.data.contribution
   );
-
-  // Authoritative server-side APE guardrail validation
-  const validation = validateContribution(cycle, parsed.data.contribution);
   if (!validation.valid) {
     return NextResponse.json(
       { error: validation.error, maxAllowed: validation.maxAllowed },
@@ -83,45 +92,47 @@ export async function POST(
     );
   }
 
-  const plan = computeAdaptivePlan(cycle);
-  const weekIdx = plan.start;
-  const [income, cost] = cycle.rows[weekIdx];
-  const reserveAfter = plan.actual + parsed.data.contribution;
+  const plan = computeAdaptivePlan(currentCycle);
 
-  const { error: insertErr } = await supabase
-    .from("contribution_records")
-    .insert({
-      cycle_id: id,
-      week_number: weekIdx + 1,
-      net_income_inr: income,
-      essential_expenses_inr: cost,
-      affordable_limit_inr: plan.maxCurrent,
-      suggested_amount_inr: plan.nextSuggested,
-      contribution_inr: parsed.data.contribution,
-      reserve_after_inr: reserveAfter,
-    });
+  // Authoritative transactional DB-level RPC with row lock
+  const { data: inserted, error: rpcErr } = await supabase.rpc(
+    "record_week_contribution",
+    {
+      p_cycle_id: id,
+      p_contribution: parsed.data.contribution,
+      p_suggested: plan.nextSuggested,
+    }
+  );
 
-  if (insertErr) {
-    return NextResponse.json({ error: insertErr.message }, { status: 500 });
+  if (rpcErr || !inserted) {
+    const status = rpcErr?.message?.includes("GUARDRAIL_VIOLATION")
+      ? 422
+      : rpcErr?.message?.includes("CYCLE_COMPLETE")
+        ? 409
+        : 500;
+    return NextResponse.json(
+      { error: rpcErr?.message ?? "Failed to record week contribution" },
+      { status }
+    );
   }
 
-  const updatedCycle = {
-    ...cycle,
-    records: [
-      ...cycle.records,
-      {
-        week: weekIdx + 1,
-        income,
-        cost,
-        contribution: parsed.data.contribution,
-        recordedAt: new Date().toISOString(),
-      },
-    ],
-  };
+  // Always return authoritative DB-persisted cycle & plan
+  const authoritativeCycle = await fetchAuthoritativeCycle(
+    supabase,
+    id,
+    user.id
+  );
+  if (!authoritativeCycle) {
+    return NextResponse.json(
+      { error: "Failed to reload recorded cycle" },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({
-    cycle: updatedCycle,
-    plan: computeAdaptivePlan(updatedCycle),
+    cycle: authoritativeCycle,
+    plan: computeAdaptivePlan(authoritativeCycle),
+    recordedRow: inserted,
   });
 }
 
@@ -132,7 +143,10 @@ export async function DELETE(
   const { id } = await context.params;
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
+    return NextResponse.json(
+      { error: "Supabase not configured" },
+      { status: 503 }
+    );
   }
 
   const {
@@ -142,30 +156,25 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // LIFO undo: delete only the latest recorded week
-  const { data: latest } = await supabase
-    .from("contribution_records")
-    .select("id, week_number")
-    .eq("cycle_id", id)
-    .order("week_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const { data: undoneWeek, error: rpcErr } = await supabase.rpc(
+    "undo_last_contribution",
+    { p_cycle_id: id }
+  );
 
-  if (!latest) {
-    return NextResponse.json(
-      { error: "No recorded weeks to undo." },
-      { status: 404 }
-    );
+  if (rpcErr) {
+    const status = rpcErr.message.includes("NO_RECORDS_TO_UNDO") ? 404 : 500;
+    return NextResponse.json({ error: rpcErr.message }, { status });
   }
 
-  const { error } = await supabase
-    .from("contribution_records")
-    .delete()
-    .eq("id", latest.id);
+  const authoritativeCycle = await fetchAuthoritativeCycle(
+    supabase,
+    id,
+    user.id
+  );
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ undoneWeek: latest.week_number });
+  return NextResponse.json({
+    undoneWeek,
+    cycle: authoritativeCycle,
+    plan: authoritativeCycle ? computeAdaptivePlan(authoritativeCycle) : null,
+  });
 }

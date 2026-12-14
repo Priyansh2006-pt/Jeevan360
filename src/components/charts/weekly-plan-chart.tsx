@@ -18,7 +18,9 @@ interface WeeklyPlanChartProps {
   weeks: WeekBreakdown[];
 }
 
-export function WeeklyPlanChart({ weeks }: WeeklyPlanChartProps) {
+export const WeeklyPlanChart = React.memo(function WeeklyPlanChart({
+  weeks,
+}: WeeklyPlanChartProps) {
   const data = weeks.map((w) => ({
     name: `Week ${w.week}`,
     contribution: w.adaptiveContribution,
@@ -82,12 +84,14 @@ export function WeeklyPlanChart({ weeks }: WeeklyPlanChartProps) {
             fill="#e2ece6"
             radius={[6, 6, 0, 0]}
             maxBarSize={28}
+            isAnimationActive={false}
           />
           <Bar
             dataKey="contribution"
             name="contribution"
             radius={[6, 6, 0, 0]}
             maxBarSize={28}
+            isAnimationActive={false}
           >
             {data.map((entry, idx) => (
               <Cell
@@ -104,4 +108,4 @@ export function WeeklyPlanChart({ weeks }: WeeklyPlanChartProps) {
       </ResponsiveContainer>
     </div>
   );
-}
+});

@@ -37,3 +37,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local agent workflow notes
+AGENTS.md
+PROJECT_STATUS.md
