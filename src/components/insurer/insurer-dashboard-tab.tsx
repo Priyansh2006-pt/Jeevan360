@@ -297,6 +297,7 @@ export function InsurerDashboardTab() {
                   fill="#a6b3ad"
                   radius={[6, 6, 0, 0]}
                   maxBarSize={36}
+                  isAnimationActive={false}
                 />
                 <Bar
                   dataKey="CatchUp"
@@ -304,12 +305,14 @@ export function InsurerDashboardTab() {
                   fill="#c49a45"
                   radius={[6, 6, 0, 0]}
                   maxBarSize={36}
+                  isAnimationActive={false}
                 />
                 <Bar
                   dataKey="Adaptive"
                   fill="#0f5c45"
                   radius={[6, 6, 0, 0]}
                   maxBarSize={36}
+                  isAnimationActive={false}
                 />
               </BarChart>
             </ResponsiveContainer>

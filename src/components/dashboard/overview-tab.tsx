@@ -94,13 +94,13 @@ export function OverviewTab() {
       </div>
 
       {/* Obsidian & Champagne Gold Hero Card */}
-      <div className="relative overflow-hidden rounded-3xl bg-[var(--obsidian)] text-white p-6 sm:p-8 shadow-[0_24px_48px_-24px_rgba(9,30,24,0.6)]">
-        <div
-          className="pointer-events-none absolute -top-28 -right-20 w-96 h-96 rounded-full opacity-20 blur-3xl"
-          style={{
-            background: "radial-gradient(circle, #d4af5e, transparent)",
-          }}
-        />
+      <div
+        className="relative overflow-hidden rounded-3xl text-white p-6 sm:p-8 shadow-[0_12px_32px_-16px_rgba(9,30,24,0.45)]"
+        style={{
+          background:
+            "radial-gradient(circle at 88% 12%, rgba(212,175,94,0.18), transparent 42%), #091e18",
+        }}
+      >
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-7">
           <div className="space-y-3.5 max-w-xl">
             <div className="flex flex-wrap items-center gap-2">

@@ -38,7 +38,7 @@ export function SmartNudgeDrawer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-black/45"
       role="dialog"
       aria-modal="true"
       aria-label="Smart Nudge Centre"

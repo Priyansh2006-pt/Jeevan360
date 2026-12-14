@@ -143,12 +143,16 @@ function loadValidatedDemoCycle(): CycleState {
   }
 }
 
+let demoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 function saveDemoCycle(state: CycleState) {
-  try {
-    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Graceful degradation in private browsing
-  }
+  if (demoSaveTimer) clearTimeout(demoSaveTimer);
+  demoSaveTimer = setTimeout(() => {
+    try {
+      window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Graceful degradation in private browsing
+    }
+  }, 180);
 }
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {

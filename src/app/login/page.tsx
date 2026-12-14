@@ -141,13 +141,13 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[var(--ivory)]">
       {/* Left Obsidian & Champagne Gold Showcase */}
-      <div className="relative overflow-hidden bg-[var(--obsidian)] text-white p-8 sm:p-12 flex flex-col justify-between">
-        <div
-          className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full opacity-20 blur-3xl"
-          style={{
-            background: "radial-gradient(circle, #d4af5e, transparent)",
-          }}
-        />
+      <div
+        className="relative overflow-hidden text-white p-8 sm:p-12 flex flex-col justify-between"
+        style={{
+          background:
+            "radial-gradient(circle at 90% 10%, rgba(212,175,94,0.18), transparent 45%), #091e18",
+        }}
+      >
         <div className="relative z-10 flex items-center justify-between">
           <BrandLogo />
           <Link
