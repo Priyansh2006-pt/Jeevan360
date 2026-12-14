@@ -11,9 +11,6 @@ import {
 import { Jeevan360Mark } from "@/components/brand/jeevan360-logo";
 import { cn } from "@/lib/utils";
 
-/**
- * 1. StaggeredReveal — GPU-accelerated transform + opacity entrance on scroll/mount
- */
 export function StaggeredReveal({
   children,
   delay = 0,
@@ -37,9 +34,6 @@ export function StaggeredReveal({
   );
 }
 
-/**
- * 2. AnimatedNumber — Smooth numeric counter for Indian currency / percentages
- */
 export function AnimatedNumber({
   value,
   format = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`,
@@ -85,9 +79,6 @@ export function AnimatedNumber({
   return <span className={cn("tabular-nums", className)}>{format(display)}</span>;
 }
 
-/**
- * 3. PageTransition — Crisp opacity + slight vertical shift on route/tab switch
- */
 export function PageTransition({
   children,
   transitionKey,
@@ -111,9 +102,6 @@ export function PageTransition({
   );
 }
 
-/**
- * 4. BrandReveal — Animated SVG symbol + wordmark entrance
- */
 export function BrandReveal({
   size = 64,
   className,
@@ -138,9 +126,6 @@ export function BrandReveal({
   );
 }
 
-/**
- * 5. AnimatedProgress — Transform-based GPU progress bar
- */
 export function AnimatedProgress({
   valuePct,
   secondaryPct = 0,
@@ -181,9 +166,6 @@ export function AnimatedProgress({
   );
 }
 
-/**
- * 6. InteractiveSpotlight — Subtle pointer-tracked editorial sheen (transform/opacity only)
- */
 export function InteractiveSpotlight({
   children,
   className,
@@ -203,9 +185,6 @@ export function InteractiveSpotlight({
   );
 }
 
-/**
- * 7. SmoothAccordion — Lightweight expandable disclosure
- */
 export function SmoothAccordion({
   title,
   children,
@@ -250,9 +229,6 @@ export function SmoothAccordion({
   );
 }
 
-/**
- * 8. BrandedSkeleton — Warm Ivory + subtle Champagne shimmer placeholder
- */
 export function BrandedSkeleton({ className }: { className?: string }) {
   return (
     <div
@@ -265,9 +241,6 @@ export function BrandedSkeleton({ className }: { className?: string }) {
   );
 }
 
-/**
- * 9. AnimatedChartTransition — Clean wrapper for chart mounts without input re-animation jank
- */
 export function AnimatedChartTransition({
   children,
   className,
@@ -288,9 +261,6 @@ export function AnimatedChartTransition({
   );
 }
 
-/**
- * 10. MagneticButton — Subtle spring micro-attraction on desktop pointer hover
- */
 export function MagneticButton({
   children,
   className,

@@ -199,7 +199,7 @@ export function OverviewTab() {
           <div>
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[10px] font-bold tracking-[0.16em] uppercase text-[#9C7D36]">
-                APE 2.1 · Dominant Action
+                This Week&apos;s Suggestion
               </span>
               {!plan.complete && (
                 <Badge variant="recorded">

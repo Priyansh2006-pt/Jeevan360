@@ -287,7 +287,7 @@ export function LandingPage() {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="max-w-xl space-y-2.5">
               <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#9C7D36] font-semibold">
-                02 · Interactive APE 2.1 Preview
+                02 · Try the Engine
               </span>
               <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-[-0.025em] text-[#071914]">
                 Test the Adaptive Protection Engine right here.
@@ -608,7 +608,7 @@ export function LandingPage() {
             </span>
             <span className="inline-flex items-center gap-1.5 text-[#D6B975]">
               <CheckCircle2 className="w-4 h-4" />
-              Jeevan360 Signature V5
+              IdeationX 3.0 Prototype
             </span>
           </div>
         </div>

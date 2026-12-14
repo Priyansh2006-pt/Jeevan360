@@ -394,7 +394,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {t.disclaimerBody}
             </p>
             <span className="font-mono text-[10px] shrink-0">
-              Jeevan360 Signature V5 · APE 2.1
+              Jeevan360 · SBI Life IdeationX 3.0
             </span>
           </footer>
         </main>

@@ -42,7 +42,7 @@ const JUDGE_STEPS: JudgeStep[] = [
   },
   {
     chapter: "02",
-    title: "Adaptive Protection Engine 2.1",
+    title: "Adaptive Protection Engine",
     duration: "0:20 – 0:45",
     tab: "planner",
     action: "clear_shock",
