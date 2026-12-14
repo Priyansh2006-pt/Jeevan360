@@ -9,9 +9,7 @@ import {
   PauseCircle,
   ShieldCheck,
   Sparkles,
-  TrendingUp,
   UserCheck,
-  Wallet,
   Zap,
 } from "lucide-react";
 import { useWorkspace } from "@/components/workspace/workspace-context";
@@ -25,6 +23,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { WeeklyPlanChart } from "@/components/charts/weekly-plan-chart";
 import { ReadinessRing } from "./readiness-ring";
+import {
+  AnimatedNumber,
+  AnimatedProgress,
+  MagneticButton,
+} from "@/components/motion/primitives";
 import { BHARAT_COPY } from "@/lib/i18n/bharat";
 import { PERSONA_LIST, PERSONA_PROFILES } from "@/lib/ape/personas";
 import { formatInr, formatShortDate } from "@/lib/format";
@@ -39,6 +42,7 @@ export function OverviewTab() {
     selectPersona,
     user,
     recordWeek,
+    isRecording,
   } = useWorkspace();
   const [quickMsg, setQuickMsg] = useState<string>("");
 
@@ -61,11 +65,11 @@ export function OverviewTab() {
 
   return (
     <section aria-label="Premium readiness overview" className="space-y-6">
-      {/* Persona Switcher Bar (5 Realistic Personas) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-white px-4 py-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">
-          <UserCheck className="w-4 h-4 text-[var(--gold)]" />
-          <span>{lang === "hi" ? "ग्राहक प्रोफ़ाइल चुनें:" : "Explore persona:"}</span>
+      {/* Compact Persona Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2DDD0] bg-[#FBF9F4] px-4 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#071914]">
+          <UserCheck className="w-4 h-4 text-[#9C7D36]" />
+          <span>{lang === "hi" ? "प्रोफ़ाइल:" : "Persona:"}</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {PERSONA_LIST.map((p) => {
@@ -77,44 +81,41 @@ export function OverviewTab() {
                 aria-pressed={active}
                 onClick={() => void selectPersona(p.key)}
                 className={cn(
-                  "rounded-full px-3 py-1 text-xs font-semibold transition-all cursor-pointer",
+                  "rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
                   active
-                    ? "bg-[var(--obsidian)] text-[#f4dfb0]"
-                    : "bg-[var(--ivory)] text-[var(--muted)] hover:bg-[#ece8df] hover:text-[var(--ink)]"
+                    ? "bg-[#071914] text-[#D6B975]"
+                    : "bg-[#F5F2E9] text-[#52615B] hover:bg-[#EAE5D9] hover:text-[#071914]"
                 )}
               >
-                {lang === "hi" ? p.nameHi.split(" ")[0] : p.name.split(" ")[0]} ·{" "}
-                <span className="opacity-80 font-normal">
-                  {lang === "hi" ? p.roleHi.split(" ")[0] : p.role.split(" ")[0]}
-                </span>
+                {lang === "hi" ? p.nameHi.split(" ")[0] : p.name.split(" ")[0]}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Obsidian & Champagne Gold Hero Card */}
+      {/* Unified Obsidian Command Center Hero (replaces 4 redundant metric cards) */}
       <div
-        className="relative overflow-hidden rounded-3xl text-white p-6 sm:p-8 shadow-[0_12px_32px_-16px_rgba(9,30,24,0.45)]"
+        className="relative overflow-hidden rounded-3xl text-[#F5F2E9] p-6 sm:p-8"
         style={{
           background:
-            "radial-gradient(circle at 88% 12%, rgba(212,175,94,0.18), transparent 42%), #091e18",
+            "radial-gradient(circle at 86% 14%, rgba(214,185,117,0.16), transparent 44%), #071914",
         }}
       >
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-7">
           <div className="space-y-3.5 max-w-xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d4af5e]/35 bg-[#d4af5e]/12 px-3 py-1 text-[11px] font-semibold text-[#f4dfb0]">
-                <Sparkles className="w-3 h-3 text-[#d4af5e]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6B975]/35 bg-[#D6B975]/10 px-3 py-1 text-[11px] font-semibold text-[#D6B975]">
+                <Sparkles className="w-3 h-3" />
                 {plan.start} / {plan.totalWeeks} weeks recorded
               </span>
               {cycle.dueDate && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3 py-1 text-[11px] font-medium text-[#d8ece2]">
-                  <Calendar className="w-3 h-3 text-[#a8e4c0]" />
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/6 px-3 py-1 text-[11px] font-medium text-[#D8ECE2]">
+                  <Calendar className="w-3 h-3 text-[#92E6BC]" />
                   Due {formatShortDate(cycle.dueDate)}
                   {plan.daysUntilDue !== null && (
-                    <span className="font-mono text-[#d4af5e]">
-                      ({plan.daysUntilDue > 0 ? `${plan.daysUntilDue}d` : "Due"})
+                    <span className="font-mono text-[#D6B975]">
+                      ({plan.daysUntilDue >= 0 ? `${plan.daysUntilDue}d` : "Overdue"})
                     </span>
                   )}
                 </span>
@@ -125,180 +126,80 @@ export function OverviewTab() {
                   {formatInr(plan.gap)} {t.shortfallAlert}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/18 border border-emerald-300/30 px-3 py-1 text-[11px] font-semibold text-[#a8e4c0]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/18 border border-emerald-300/30 px-3 py-1 text-[11px] font-semibold text-[#92E6BC]">
                   <CheckCircle2 className="w-3 h-3" />
                   {plan.actual >= cycle.premium ? t.targetReached : t.onTrack}
                 </span>
               )}
             </div>
 
-            <h1 className="text-3xl sm:text-[40px] font-bold tracking-[-0.03em] leading-[1.08]">
+            <h1 className="font-display text-3xl sm:text-[42px] font-semibold tracking-[-0.03em] leading-[1.06]">
               {t.greetingPrefix} {firstName}.
             </h1>
-            <p className="text-sm text-[#c4dbd0] leading-relaxed">{t.heroSub}</p>
-
-            {/* Contextual Persona Insight */}
-            <div className="rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2.5 text-xs text-[#d6e8df]">
-              <span className="text-[#d4af5e] font-semibold">
-                {lang === "hi" ? "व्यक्तिगत सुझाव: " : "Persona insight: "}
-              </span>
-              {lang === "hi" ? persona.insightHi : persona.insight}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <Button
-                type="button"
-                onClick={() => setActiveTab("planner")}
-                className="bg-[#d4af5e] hover:bg-[#c59e4c] text-[#091e18] border-0 font-bold h-10 px-4 rounded-xl"
-              >
-                {plan.complete
-                  ? "Review cycle plan"
-                  : `Plan Week ${plan.start + 1}`}
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setActiveTab("recovery")}
-                className="bg-white/8 hover:bg-white/15 text-white border-white/18 h-10 px-4 rounded-xl"
-              >
-                <Zap className="w-3.5 h-3.5 text-[#d4af5e]" />
-                {t.navRecovery}
-              </Button>
-            </div>
+            <p className="text-sm text-[#BDD3C8] leading-relaxed">{t.heroSub}</p>
           </div>
 
-          <div className="flex items-center gap-6 self-start lg:self-center">
-            <ReadinessRing
-              recordedPct={plan.recordedReadinessPct}
-              projectedPct={plan.projectedReadinessPct}
-              actual={plan.actual}
-              premium={cycle.premium}
-              hasGap={plan.gap > 0}
-            />
-            <div className="hidden sm:block space-y-3 text-xs border-l border-white/12 pl-5">
-              <div>
-                <span className="text-[#8fb5a6] block text-[11px]">
-                  {t.projectedReserve}
-                </span>
-                <strong className="font-mono text-xl text-white tabular-nums">
-                  {formatInr(plan.forecast)}
-                </strong>
-              </div>
-              <div>
-                <span className="text-[#8fb5a6] block text-[11px]">
-                  vs. Fixed equal plan
-                </span>
-                <strong className="font-mono text-sm text-[#d4af5e] tabular-nums">
-                  {plan.adaptiveAdvantage > 0
-                    ? `+${formatInr(plan.adaptiveAdvantage)} ahead`
-                    : "Matched"}
-                </strong>
-              </div>
-            </div>
-          </div>
+          <ReadinessRing
+            recordedPct={plan.recordedReadinessPct}
+            projectedPct={plan.projectedReadinessPct}
+            actual={plan.actual}
+            premium={cycle.premium}
+            hasGap={plan.gap > 0}
+          />
         </div>
-      </div>
 
-      {/* Asymmetric 4-Metric Strip */}
-      <div
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5"
-        aria-live="polite"
-      >
-        <div className="rounded-2xl border border-[var(--line)] bg-white p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--muted)]">
+        {/* Integrated Financial Command Strip */}
+        <div
+          className="relative z-10 mt-7 pt-6 border-t border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-5"
+          aria-live="polite"
+        >
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8FB2A3] block">
               {t.upcomingPremium}
             </span>
-            <ShieldCheck className="w-4 h-4 text-[var(--green)]" />
+            <strong className="font-mono text-2xl sm:text-[28px] font-bold text-[#F5F2E9] block mt-1">
+              <AnimatedNumber value={cycle.premium} />
+            </strong>
           </div>
-          <strong className="block font-mono text-2xl sm:text-[28px] font-bold tracking-tight mt-2 text-[var(--ink)] tabular-nums">
-            {formatInr(cycle.premium)}
-          </strong>
-          <span className="text-[11px] text-[var(--muted)]">
-            {cycle.title ?? "Illustrative life policy"}
-          </span>
-        </div>
-
-        <div className="rounded-2xl border border-[var(--line)] bg-white p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--muted)]">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8FB2A3] block">
               {t.recordedReserve}
             </span>
-            <Wallet className="w-4 h-4 text-[var(--green)]" />
+            <strong className="font-mono text-2xl sm:text-[28px] font-bold text-[#92E6BC] block mt-1">
+              <AnimatedNumber value={plan.actual} />
+            </strong>
           </div>
-          <strong className="block font-mono text-2xl sm:text-[28px] font-bold tracking-tight mt-2 text-[var(--green)] tabular-nums">
-            {formatInr(plan.actual)}
-          </strong>
-          <span className="text-[11px] text-[var(--muted)]">
-            {Math.round(plan.recordedReadinessPct)}% ready so far
-          </span>
-        </div>
-
-        <div className="rounded-2xl border border-[var(--line)] bg-white p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--muted)]">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8FB2A3] block">
               {t.projectedReserve}
             </span>
-            <TrendingUp className="w-4 h-4 text-[var(--gold)]" />
+            <strong className="font-mono text-2xl sm:text-[28px] font-bold text-[#D6B975] block mt-1">
+              <AnimatedNumber value={plan.forecast} />
+            </strong>
           </div>
-          <strong className="block font-mono text-2xl sm:text-[28px] font-bold tracking-tight mt-2 text-[var(--ink)] tabular-nums">
-            {formatInr(plan.forecast)}
-          </strong>
-          <span className="text-[11px] text-[var(--muted)]">
-            Expected APE trajectory
-          </span>
-        </div>
-
-        <div
-          className={cn(
-            "rounded-2xl border p-4 sm:p-5",
-            plan.gap > 0
-              ? "border-[var(--amber-line)] bg-[var(--amber-bg)]"
-              : "border-[var(--line)] bg-white"
-          )}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={cn(
-                "text-xs font-semibold",
-                plan.gap > 0 ? "text-[var(--amber)]" : "text-[var(--muted)]"
-              )}
-            >
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#8FB2A3] block">
               {t.projectedShortfall}
             </span>
-            {plan.gap > 0 ? (
-              <AlertTriangle className="w-4 h-4 text-[var(--amber)]" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 text-[var(--green)]" />
-            )}
+            <strong
+              className={cn(
+                "font-mono text-2xl sm:text-[28px] font-bold block mt-1",
+                plan.gap > 0 ? "text-amber-300" : "text-[#F5F2E9]"
+              )}
+            >
+              <AnimatedNumber value={plan.gap} />
+            </strong>
           </div>
-          <strong
-            className={cn(
-              "block font-mono text-2xl sm:text-[28px] font-bold tracking-tight mt-2 tabular-nums",
-              plan.gap > 0 ? "text-[var(--amber)]" : "text-[var(--ink)]"
-            )}
-          >
-            {formatInr(plan.gap)}
-          </strong>
-          <span
-            className={cn(
-              "text-[11px]",
-              plan.gap > 0 ? "text-[var(--amber)]" : "text-[var(--muted)]"
-            )}
-          >
-            {plan.gap > 0 ? "Recovery options available" : "Fully covered"}
-          </span>
         </div>
       </div>
 
-      {/* Bento Row 1: Explainable APE 2.0 Spotlight + 3-Band Forecast */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] gap-5">
-        <Card className="flex flex-col justify-between border-[#d8d3c5]">
+      {/* Dominant Primary Action (7 cols) + Scenario Outlook (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <Card className="lg:col-span-7 flex flex-col justify-between bg-white">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold tracking-[1.6px] uppercase text-[var(--gold)]">
-                APE Intelligence 2.0 · Explainable Decision
+              <span className="font-mono text-[10px] font-bold tracking-[0.16em] uppercase text-[#9C7D36]">
+                APE 2.1 · Dominant Action
               </span>
               {!plan.complete && (
                 <Badge variant="recorded">
@@ -307,45 +208,44 @@ export function OverviewTab() {
               )}
             </div>
 
-            <CardTitle className="mt-1.5 text-xl">
+            <h2 className="font-display text-2xl font-semibold text-[#071914] mt-2">
               {lang === "hi"
                 ? plan.explanation.headlineHi
                 : plan.explanation.headline}
-            </CardTitle>
-            <p className="text-xs text-[var(--muted)] mt-1.5 leading-relaxed">
+            </h2>
+            <p className="text-xs sm:text-sm text-[#52615B] mt-1.5 leading-relaxed">
               {lang === "hi"
                 ? plan.explanation.detailHi
                 : plan.explanation.detail}
             </p>
 
-            {/* Formula Transparency Pill */}
-            <div className="mt-3 rounded-xl bg-[var(--ivory)] border border-[var(--line)] px-3.5 py-2 font-mono text-[11px] text-[var(--ink)]">
+            <div className="mt-4 rounded-xl bg-[#F5F2E9] border border-[#E2DDD0] px-3.5 py-2.5 font-mono text-[11px] text-[#071914]">
               {plan.explanation.formulaSummary}
             </div>
 
             {currentWeek && (
-              <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-[var(--line)] bg-white p-3 text-xs">
+              <div className="mt-4 grid grid-cols-3 gap-3 pt-4 border-t border-[#E2DDD0] text-xs">
                 <div>
-                  <span className="text-[10px] uppercase tracking-wider text-[var(--muted)] block">
+                  <span className="text-[10px] uppercase tracking-wider text-[#52615B] block">
                     Est. Income
                   </span>
-                  <strong className="font-mono text-sm text-[var(--ink)] tabular-nums">
+                  <strong className="font-mono text-base text-[#071914] tabular-nums">
                     {formatInr(currentWeek.income)}
                   </strong>
                 </div>
-                <div className="border-l border-[var(--line)] pl-2.5">
-                  <span className="text-[10px] uppercase tracking-wider text-[var(--muted)] block">
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-[#52615B] block">
                     Essentials + Buffer
                   </span>
-                  <strong className="font-mono text-sm text-[var(--muted)] tabular-nums">
+                  <strong className="font-mono text-base text-[#52615B] tabular-nums">
                     −{formatInr(currentWeek.cost + cycle.buffer)}
                   </strong>
                 </div>
-                <div className="border-l border-[var(--line)] pl-2.5">
-                  <span className="text-[10px] uppercase tracking-wider text-[var(--green)] block">
-                    {cycle.cap}% Cap Limit
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-[#103D30] block">
+                    {cycle.cap}% Safe Limit
                   </span>
-                  <strong className="font-mono text-sm text-[var(--green)] tabular-nums">
+                  <strong className="font-mono text-base text-[#103D30] tabular-nums">
                     {formatInr(currentWeek.capacity)}
                   </strong>
                 </div>
@@ -355,27 +255,30 @@ export function OverviewTab() {
             {quickMsg && (
               <div
                 role="status"
-                className="mt-3 rounded-xl bg-[var(--light)] border border-[#cfe5d7] px-3 py-2 text-xs font-medium text-[var(--green)]"
+                className="mt-4 rounded-xl bg-[#E6F2EC] border border-[#CFE5D7] px-3.5 py-2 text-xs font-medium text-[#103D30]"
               >
                 {quickMsg}
               </div>
             )}
           </div>
 
-          <div className="mt-5 pt-4 border-t border-[var(--line)] flex flex-wrap items-center gap-2">
+          <div className="mt-6 pt-4 border-t border-[#E2DDD0] flex flex-wrap items-center gap-2.5">
             {!plan.complete ? (
               <>
-                <Button
-                  variant="default"
-                  size="lg"
-                  className="rounded-xl"
+                <MagneticButton
+                  disabled={isRecording}
                   onClick={() => void handleQuickRecord(plan.nextSuggested)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#071914] hover:bg-[#103D30] px-5 py-2.5 text-xs font-bold text-[#F5F2E9] transition-colors disabled:opacity-50"
                 >
-                  {t.quickRecord} {formatInr(plan.nextSuggested)}
-                </Button>
+                  <span>
+                    {t.quickRecord} {formatInr(plan.nextSuggested)}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#D6B975]" />
+                </MagneticButton>
                 <Button
                   variant="outline"
                   size="lg"
+                  disabled={isRecording}
                   className="rounded-xl"
                   onClick={() => void handleQuickRecord(0)}
                 >
@@ -385,11 +288,10 @@ export function OverviewTab() {
                 <Button
                   variant="ghost"
                   size="lg"
-                  className="rounded-xl text-[var(--green)]"
+                  className="rounded-xl text-[#103D30]"
                   onClick={() => setActiveTab("planner")}
                 >
-                  Edit amounts
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  Customize
                 </Button>
               </>
             ) : (
@@ -406,93 +308,77 @@ export function OverviewTab() {
           </div>
         </Card>
 
-        {/* 3-Band Deterministic Forecast (Conservative / Expected / Optimistic) */}
-        <Card className="flex flex-col justify-between">
+        {/* Scenario Outlook (5 cols) */}
+        <Card className="lg:col-span-5 flex flex-col justify-between">
           <div>
             <CardHeader>
               <div>
-                <span className="text-[10px] font-bold tracking-[1.5px] uppercase text-[var(--green)]">
-                  Deterministic Scenario Bands
+                <span className="font-mono text-[10px] font-bold tracking-[0.15em] uppercase text-[#103D30]">
+                  Scenario Outlook
                 </span>
                 <CardTitle className="mt-0.5">
-                  Conservative to optimistic outlook
+                  Deterministic stress &amp; history bands
                 </CardTitle>
                 <CardDescription>
-                  Rule-based sensitivity check (−20% downside to +15% upside).
-                  Not a black-box AI prediction.
+                  Rule-based sensitivity check (−20% / +15%). Not a trained AI
+                  confidence interval.
                 </CardDescription>
               </div>
             </CardHeader>
 
-            <div className="space-y-3 mt-2">
+            <div className="space-y-3.5">
               {plan.forecastBands.map((band) => (
-                <div
-                  key={band.label}
-                  className="rounded-xl border border-[var(--line)] bg-[var(--ivory)] p-3.5"
-                >
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-bold capitalize text-[var(--ink)]">
+                <div key={band.label} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold capitalize text-[#071914]">
                       {band.label}{" "}
-                      <span className="font-normal text-[var(--muted)]">
+                      <span className="font-normal text-[#52615B]">
                         (
                         {band.sourceLabel === "history_informed"
                           ? "history-informed"
                           : band.sourceLabel === "user_assumptions"
                             ? "user assumptions"
                             : band.label === "conservative"
-                              ? "−20% deterministic stress"
-                              : "+15% deterministic stress"}
+                              ? "−20% stress"
+                              : "+15% stress"}
                         )
                       </span>
                     </span>
-                    <strong className="font-mono text-sm text-[var(--ink)] tabular-nums">
+                    <strong className="font-mono text-sm text-[#071914] tabular-nums">
                       {formatInr(band.projectedReserve)}
                     </strong>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-[#e6e2d8] overflow-hidden">
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-all duration-300",
-                        band.projectedGap > 0
-                          ? "bg-[var(--gold)]"
-                          : "bg-[var(--green)]"
-                      )}
-                      style={{ width: `${band.readinessPct}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-[11px] text-[var(--muted)] mt-1">
-                    <span>{Math.round(band.readinessPct)}% of target</span>
-                    <span>
-                      {band.projectedGap > 0
-                        ? `${formatInr(band.projectedGap)} gap`
-                        : "Fully funded"}
-                    </span>
-                  </div>
+                  <AnimatedProgress
+                    valuePct={band.readinessPct}
+                    barColor={band.projectedGap > 0 ? "#9C7D36" : "#103D30"}
+                    secondaryColor="transparent"
+                  />
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between text-[11px] text-[var(--muted)]">
-            <span>
-              {plan.historicalAvgIncome
-                ? `Recorded avg income: ${formatInr(plan.historicalAvgIncome)}/wk`
-                : "Record Week 1 to unlock historical baseline"}
+          <div className="mt-5 pt-3.5 border-t border-[#E2DDD0] flex items-center justify-between text-xs">
+            <span className="text-[#52615B]">
+              {plan.adaptiveAdvantage > 0
+                ? `+${formatInr(plan.adaptiveAdvantage)} ahead of fixed`
+                : "Essentials-first active"}
             </span>
             <button
               type="button"
               onClick={() => setActiveTab("recovery")}
-              className="font-semibold text-[var(--green)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 font-semibold text-[#103D30] hover:underline cursor-pointer"
             >
-              Stress-test →
+              <Zap className="w-3.5 h-3.5 text-[#9C7D36]" />
+              Recovery Lab →
             </button>
           </div>
         </Card>
       </div>
 
-      {/* Bento Row 2: Weekly Funding Rhythm + Essentials-First Recovery Playbook */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-5">
-        <Card>
+      {/* Bottom Row: Weekly Funding Rhythm + Essentials & Recovery */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <Card className="lg:col-span-7 bg-white">
           <CardHeader>
             <div>
               <CardTitle>Four-week funding rhythm</CardTitle>
@@ -505,29 +391,29 @@ export function OverviewTab() {
           <WeeklyPlanChart weeks={plan.weeks} />
         </Card>
 
-        <Card className="flex flex-col justify-between">
+        <Card className="lg:col-span-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 text-[var(--green)] mb-1">
+            <div className="flex items-center gap-2 text-[#103D30] mb-1">
               <ShieldCheck className="w-4 h-4" />
-              <span className="text-[10px] font-bold tracking-[1.5px] uppercase">
-                Ethical Guardrails
+              <span className="font-mono text-[10px] font-bold tracking-[0.15em] uppercase">
+                Guardrails &amp; Recovery
               </span>
             </div>
             <CardTitle>{t.essentialsFirstTitle}</CardTitle>
-            <p className="text-xs text-[var(--muted)] mt-2 leading-relaxed">
+            <p className="text-xs text-[#52615B] mt-2 leading-relaxed">
               {t.essentialsFirstBody}
             </p>
 
             {plan.recoveryOptions.length > 0 ? (
-              <div className="mt-4 space-y-2">
+              <div className="mt-4 space-y-2.5">
                 {plan.recoveryOptions.slice(0, 2).map((opt) => (
                   <div
                     key={opt.id}
-                    className="rounded-xl border border-[var(--amber-line)] bg-[var(--amber-bg)] p-3 text-xs text-[var(--amber)]"
+                    className="rounded-xl border border-[#E6CFA0] bg-[#FCF4E3] p-3.5 text-xs text-[#8A5812]"
                   >
                     <div className="flex items-center justify-between gap-2 font-bold">
                       <span>{lang === "hi" ? opt.titleHi : opt.title}</span>
-                      <span className="text-[10px] uppercase tracking-wider">
+                      <span className="font-mono text-[10px] uppercase">
                         {opt.impactLabel}
                       </span>
                     </div>
@@ -538,7 +424,7 @@ export function OverviewTab() {
                 ))}
               </div>
             ) : (
-              <div className="mt-4 rounded-xl border border-[var(--gold-line)] bg-[var(--gold-soft)] p-3.5 text-xs text-[var(--ink)]">
+              <div className="mt-4 rounded-xl border border-[#DFD2B2] bg-[#F3ECDA] p-3.5 text-xs text-[#071914]">
                 <strong>Active Guardrail:</strong> Up to{" "}
                 <strong className="font-mono">{cycle.cap}%</strong> of weekly
                 surplus after essentials +{" "}
@@ -548,7 +434,7 @@ export function OverviewTab() {
             )}
           </div>
 
-          <p className="text-[11px] text-[var(--muted)] mt-4 pt-3 border-t border-[var(--line)]">
+          <p className="text-[11px] text-[#52615B] mt-4 pt-3 border-t border-[#E2DDD0]">
             Customer-owned reserve via proposed regulated banking partner. Zero
             auto-debits, loans, or coverage guarantees.
           </p>

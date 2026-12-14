@@ -7,7 +7,8 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const oauthError =
     searchParams.get("error_description") || searchParams.get("error");
-  const safeNext = sanitizeRedirectPath(searchParams.get("next"));
+  const rawNext = searchParams.get("next");
+  const safeNext = rawNext ? sanitizeRedirectPath(rawNext) : "/workspace";
 
   if (oauthError) {
     return NextResponse.redirect(

@@ -1,13 +1,25 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Sparkles, X } from "lucide-react";
-import { useWorkspace, type WorkspaceTab } from "@/components/workspace/workspace-context";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Sparkles,
+  X,
+} from "lucide-react";
+import {
+  useWorkspace,
+  type WorkspaceTab,
+} from "@/components/workspace/workspace-context";
 import { SHOCK_PRESETS } from "@/lib/ape/scenarios";
 import { Button } from "@/components/ui/button";
 
 interface JudgeStep {
-  number: number;
+  chapter: string;
   title: string;
   duration: string;
   tab: WorkspaceTab;
@@ -18,68 +30,58 @@ interface JudgeStep {
 
 const JUDGE_STEPS: JudgeStep[] = [
   {
-    number: 1,
+    chapter: "01",
     title: "The Irregular-Income Problem",
     duration: "0:00 – 0:20",
     tab: "dashboard",
     action: "reset_rahul",
     narration:
-      "Meet Rahul, a Pune delivery partner with a ₹600 illustrative monthly life policy. He can afford coverage overall, but rain or slow weeks make a sudden lump-sum due date hard to meet.",
+      "Meet Rahul, a Pune delivery partner with an illustrative ₹600 monthly life policy. He can afford coverage overall, yet slow weeks before the due date put protection at risk.",
     keyTakeaway:
-      "Core Principle: We change how the customer prepares—never the premium amount, due date, or contract.",
+      "We change how the customer prepares for a premium—never the premium amount, due date, or insurance contract.",
   },
   {
-    number: 2,
-    title: "Adaptive Protection Engine 2.0",
+    chapter: "02",
+    title: "Adaptive Protection Engine 2.1",
     duration: "0:20 – 0:45",
     tab: "planner",
     action: "clear_shock",
     narration:
-      "APE deducts essential household expenses and weekly buffer first, then caps voluntary set-asides at 30% of surplus. Strong weeks carry more; tight weeks drop gracefully.",
+      "APE deducts essentials and weekly buffer first, caps voluntary set-asides at 30% of surplus, and spreads funding proportionally across eligible weeks before the due date.",
     keyTakeaway:
-      "In Rahul's variable cycle, Adaptive reaches ₹600 (100% ready) while Fixed stalls at ₹420 (+₹180 advantage).",
+      "Adaptive reaches ₹600 (100% ready) vs. ₹420 on a Fixed plan (+₹180 adaptive advantage).",
   },
   {
-    number: 3,
+    chapter: "03",
     title: "Unexpected Income Shock",
     duration: "0:45 – 1:10",
     tab: "recovery",
     action: "trigger_shock",
     narration:
-      "Now watch what happens if a 40% monsoon slowdown hits mid-cycle. APE immediately lowers recommendations to protect food & rent and raises an early shortfall alert.",
+      "Now a 40% monsoon slowdown hits mid-cycle. Watch the before-versus-after chart immediately adjust to protect essentials and flag an early shortfall warning.",
     keyTakeaway:
       "Zero forced deductions. Zero micro-loans. Zero coercion—essentials always come first.",
   },
   {
-    number: 4,
-    title: "Affordable Recovery Options",
-    duration: "1:10 – 1:30",
+    chapter: "04",
+    title: "Verified Recovery Plan",
+    duration: "1:10 – 1:35",
     tab: "recovery",
     narration:
-      "Instead of letting a lapse happen silently, the Recovery Lab calculates transparent, guardrail-safe options—like optional peak shifts or early authorised SBI Life servicing.",
+      "Recovery Lab accounts for existing weekly deficits, caps, and remaining deadline weeks—verifying every recovery recommendation mathematically or advising early authorised servicing.",
     keyTakeaway:
-      "Actionable early warning before the due date instead of reactive post-lapse reminders.",
+      "Proactive pre-due-date recovery instead of reactive post-lapse reminders.",
   },
   {
-    number: 5,
-    title: "Bharat Mode & Smart Nudges",
-    duration: "1:30 – 1:45",
-    tab: "dashboard",
+    chapter: "05",
+    title: "Insurer Intelligence & Pilot Value",
+    duration: "1:35 – 2:00",
+    tab: "insurer",
     action: "clear_shock",
     narration:
-      "Built for real India: instant English/Hindi Bharat Mode, 5 realistic gig & small-business personas, and simulated WhatsApp-style weekly nudges.",
+      "For life insurance executives, aggregated readiness signals reveal early-warning cohorts and illustrate Adaptive vs. Catch-Up vs. Fixed funding lift using reproducible synthetic simulations.",
     keyTakeaway:
-      "Accessible, zero-jargon UX designed for mobile-first irregular earners.",
-  },
-  {
-    number: 6,
-    title: "Insurer Intelligence & Business Value",
-    duration: "1:45 – 2:00",
-    tab: "insurer",
-    narration:
-      "For SBI Life stakeholders, aggregated readiness signals enable proactive servicing and illustrate how adaptive preparation can lift synthetic cohort readiness vs. conventional fixed saving.",
-    keyTakeaway:
-      "100% reproducible synthetic simulation—ready for a controlled SBI Life pilot.",
+      "Isolated synthetic sandbox—your authenticated cloud data is never modified during this keynote.",
   },
 ];
 
@@ -92,6 +94,7 @@ export function JudgeWalkthrough() {
     setActiveShock,
   } = useWorkspace();
   const [stepIdx, setStepIdx] = useState(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const step = JUDGE_STEPS[stepIdx];
 
@@ -107,41 +110,87 @@ export function JudgeWalkthrough() {
     }
   }, [judgeModeOpen, step, setActiveTab, selectPersona, setActiveShock]);
 
+  async function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        setIsFullscreen(true);
+      } else {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      }
+    } catch {
+      // Ignore if browser blocks fullscreen
+    }
+  }
+
   if (!judgeModeOpen) return null;
 
   return (
     <div
-      className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-3xl rounded-2xl border border-[#d4af5e]/45 bg-[var(--obsidian)] text-white p-5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.65)]"
+      className="fixed bottom-16 md:bottom-5 left-3 right-3 z-50 mx-auto max-w-3xl rounded-2xl border border-[#D6B975]/45 bg-[#071914] text-[#F5F2E9] p-5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)]"
       role="region"
-      aria-label="2-Minute Hackathon Judge Walkthrough"
+      aria-label="Keynote Judge Presentation Mode"
     >
       <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[1.5px] text-[#d4af5e]">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>
-            Judge Demo · Step {step.number} of {JUDGE_STEPS.length} ({step.duration})
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-2xl font-bold text-[#D6B975] leading-none">
+            {step.chapter}
           </span>
+          <div>
+            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#92E6BC]">
+              <Sparkles className="w-3 h-3" />
+              <span>
+                Keynote Demo · {step.duration} · Isolated Sandbox
+              </span>
+            </div>
+            <h3 className="font-display text-lg sm:text-xl font-semibold text-[#F5F2E9] mt-0.5">
+              {step.title}
+            </h3>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveShock(null);
-            setJudgeModeOpen(false);
-          }}
-          className="h-7 w-7 rounded-lg hover:bg-white/10 grid place-items-center text-white cursor-pointer"
-          aria-label="Exit Judge Demo"
-        >
-          <X className="w-4 h-4" />
-        </button>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setStepIdx(0)}
+            title="Restart walkthrough"
+            aria-label="Restart walkthrough"
+            className="h-8 w-8 rounded-lg hover:bg-white/10 grid place-items-center text-[#B8D0C4] cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            title="Toggle fullscreen"
+            aria-label="Toggle fullscreen"
+            className="h-8 w-8 rounded-lg hover:bg-white/10 grid place-items-center text-[#B8D0C4] cursor-pointer"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setJudgeModeOpen(false)}
+            title="Exit Judge Mode"
+            aria-label="Exit Judge Mode"
+            className="h-8 w-8 rounded-lg hover:bg-white/10 grid place-items-center text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      <h3 className="text-lg font-bold mt-1.5">{step.title}</h3>
-      <p className="text-xs sm:text-sm text-[#c8ded3] mt-1 leading-relaxed">
+      <p className="text-xs sm:text-sm text-[#C8DED3] mt-2.5 leading-relaxed">
         {step.narration}
       </p>
 
-      <div className="mt-3 rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2 text-xs text-[#f4dfb0] flex items-start gap-2">
-        <CheckCircle2 className="w-4 h-4 text-[#d4af5e] shrink-0 mt-0.5" />
+      <div className="mt-3 rounded-xl bg-white/[0.05] border border-white/10 px-3.5 py-2 text-xs text-[#F4DFB0] flex items-start gap-2">
+        <CheckCircle2 className="w-4 h-4 text-[#D6B975] shrink-0 mt-0.5" />
         <span>{step.keyTakeaway}</span>
       </div>
 
@@ -149,12 +198,12 @@ export function JudgeWalkthrough() {
         <div className="flex gap-1.5">
           {JUDGE_STEPS.map((s, idx) => (
             <button
-              key={s.number}
+              key={s.chapter}
               type="button"
               onClick={() => setStepIdx(idx)}
-              aria-label={`Go to step ${s.number}`}
+              aria-label={`Chapter ${s.chapter}: ${s.title}`}
               className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                idx === stepIdx ? "w-7 bg-[#d4af5e]" : "w-2 bg-white/25"
+                idx === stepIdx ? "w-8 bg-[#D6B975]" : "w-2 bg-white/25"
               }`}
             />
           ))}
@@ -167,17 +216,17 @@ export function JudgeWalkthrough() {
             size="sm"
             disabled={stepIdx === 0}
             onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
-            className="bg-white/10 hover:bg-white/15 text-white border-white/20 rounded-lg"
+            className="bg-white/8 hover:bg-white/15 text-white border-white/15 rounded-lg"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back
+            Prev
           </Button>
           {stepIdx < JUDGE_STEPS.length - 1 ? (
             <Button
               type="button"
               size="sm"
               onClick={() => setStepIdx((i) => i + 1)}
-              className="bg-[#d4af5e] hover:bg-[#c59e4c] text-[#091e18] border-0 font-bold rounded-lg"
+              className="bg-[#D6B975] hover:bg-[#c8aa63] text-[#071914] border-0 font-bold rounded-lg"
             >
               Next
               <ArrowRight className="w-3.5 h-3.5" />
@@ -186,13 +235,10 @@ export function JudgeWalkthrough() {
             <Button
               type="button"
               size="sm"
-              onClick={() => {
-                setActiveShock(null);
-                setJudgeModeOpen(false);
-              }}
-              className="bg-[#a8e4c0] hover:bg-[#90d8ad] text-[#091e18] border-0 font-bold rounded-lg"
+              onClick={() => setJudgeModeOpen(false)}
+              className="bg-[#92E6BC] hover:bg-[#7bdba9] text-[#071914] border-0 font-bold rounded-lg"
             >
-              Finish Demo
+              Finish Keynote
             </Button>
           )}
         </div>

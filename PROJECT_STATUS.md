@@ -6,27 +6,23 @@
 
 ---
 
-## Current Milestone: V4.1 External Audit Corrections & Polish (`feature/jeevan360-v4`)
+## Current Milestone: V5.0 — Jeevan360 Signature Visual Rebrand & Cinematic Experience (`feature/jeevan360-v4`)
 
 - **Active Development Branch**: `feature/jeevan360-v4`
 - **Production Baseline (`main`)**: `b557ff44a4316e2b04675586d0475036761baee0`
 - **Supabase Project**: `jeevan360` (`ap-south-1` Mumbai, `ACTIVE_HEALTHY`)
-- **Applied Migrations**:
-  - `0001_initial_schema.sql`
-  - `0002_v4_hardening.sql`
-  - `0003_v4_1_rls_lockdown.sql` (SELECT-only RLS + `SECURITY DEFINER` RPCs with explicit `auth.uid()` checks and `authenticated`-only grants)
+- **Applied Migrations**: `0001_initial_schema.sql`, `0002_v4_hardening.sql`, `0003_v4_1_rls_lockdown.sql`
 
-## V4.1 Audit Fixes Completed
+## V5.0 Completed Upgrades
 
-- [x] **P0.1 Deadline-Aware APE 2.1**: Overdue, same-day, and partial-week deadlines strictly constrain adaptive, fixed, catch-up, and forecast-band calculations so post-deadline weeks never count toward due-date readiness.
-- [x] **P0.2 Database Security Lockdown**: Dropped direct-write RLS policies; all mutations flow exclusively through row-locked `SECURITY DEFINER` RPCs (`create_active_cycle`, `update_cycle_assumptions_and_weeks`, `record_week_contribution`, `undo_last_contribution`).
-- [x] **P0.3 Verified Deficit-Aware Recovery Math**: Recomputes resulting APE plan accounting for existing deficits, essentials, buffers, cap%, and eligible weeks before claiming gap closure; removed misleading "pausing is completely safe" phrasing.
-- [x] **P0.4 Cloud Concurrency & Isolation**: Serialized PATCH queue with monotonic version check, rapid-click duplicate-recording guard, authoritative DB reloads, explicit cloud-init error handling (no silent fallback to guest demo), and sandboxed Judge Mode.
-- [x] **P1 Forecasting & Insurer Credibility**: History-informed forecasting when ≥2 weeks are recorded, explicit forecast source labels (`deterministic_stress` / `user_assumptions` / `history_informed`), and Catch-Up benchmark added to Insurer Intelligence Dashboard.
-- [x] **P2 Login UI & Design System**: Upgraded `/login` to the V4 Obsidian-Emerald-Ivory-Gold visual system.
-- [x] **P3 CI & Docs**: Added `.github/workflows/ci.yml` and updated `README.md` with exact Google Cloud OAuth + Supabase configuration steps.
+- [x] **Custom Vector Brand Identity**: Geometric 360° arc + shield + life-energy pulse (`src/app/icon.svg`, `public/brand/jeevan360-symbol.svg`, `src/components/brand/jeevan360-logo.tsx`).
+- [x] **Jeevan360 Signature Design System**: Obsidian (`#071914`), Deep Emerald (`#103D30`), Champagne Gold (`#D6B975`), Warm Ivory (`#F5F2E9`), Soft Mint (`#92E6BC`) + `Fraunces`, `Plus Jakarta Sans`, `JetBrains Mono`, and `Noto Sans Devanagari`.
+- [x] **Cinematic Brand Entry & Public Landing Page (`/`)**: 1.8s skippable session-once `BrandIntro`, full-viewport Obsidian hero with procedural `AdaptiveWaveVisual` SVG, live inline APE 2.1 shock preview, 5 persona cards, insurer value strip, and direct Google/Email/Demo CTAs.
+- [x] **Dedicated Workspace Route (`/workspace`)**: Supports `?persona=`, `?tab=`, `?judge=1` deep links, reimagined Command Center Overview (fewer competing cards, dominant primary action), dedicated **Mobile Bottom Navigation**, Before-vs-After Recovery Lab chart, and Keynote Judge Mode (chapter indices, Restart, Fullscreen).
+- [x] **Redesigned Split-Screen Auth (`/login`)**: Animated brand mark, procedural financial wave visual, password visibility toggle, loading spinners, and `/workspace` redirect.
+- [x] **Signature Motion System (`motion`)**: 10 reusable transform/opacity primitives (`StaggeredReveal`, `AnimatedNumber`, `PageTransition`, `BrandReveal`, `AnimatedProgress`, `InteractiveSpotlight`, `SmoothAccordion`, `BrandedSkeleton`, `AnimatedChartTransition`, `MagneticButton`) with full reduced-motion support.
 
-## Remaining Blockers / Manual Configuration
+## Remaining Manual Steps
 
-- [ ] Add Google Cloud OAuth Client ID & Secret in Supabase Dashboard to test live Google Sign-In end-to-end
+- [ ] Configure Google Cloud OAuth Client ID & Secret in Supabase Dashboard for live Google Sign-In
 - [ ] Merge `feature/jeevan360-v4` into `main` (requires explicit user approval) and deploy to Vercel

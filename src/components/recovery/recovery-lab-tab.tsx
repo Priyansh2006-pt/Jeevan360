@@ -10,6 +10,16 @@ import {
   SlidersHorizontal,
   Zap,
 } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { SHOCK_PRESETS } from "@/lib/ape/scenarios";
 import type { ShockPresetKey } from "@/lib/ape/types";
@@ -319,6 +329,61 @@ export function RecoveryLabTab() {
                     Max: {formatInr(effectivePlan.maxCurrent)}
                   </span>
                 </div>
+              </div>
+
+              <div className="w-full h-[210px] mb-4">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={effectivePlan.weeks.map((w, idx) => ({
+                      name: `W${w.week}`,
+                      Baseline: plan.weeks[idx].adaptiveContribution,
+                      Revised: w.adaptiveContribution,
+                    }))}
+                    margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="#e2ddd0"
+                      vertical={false}
+                    />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: "#52615b", fontSize: 12 }}
+                      axisLine={{ stroke: "#e2ddd0" }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: "#52615b", fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v) => `₹${v}`}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#ffffff",
+                        border: "1px solid #e2ddd0",
+                        borderRadius: "10px",
+                        fontSize: "12px",
+                      }}
+                      formatter={(val: number) => [formatInr(val), ""]}
+                    />
+                    <Legend wrapperStyle={{ fontSize: "11px" }} />
+                    <Bar
+                      dataKey="Baseline"
+                      fill="#c8c2b2"
+                      radius={[5, 5, 0, 0]}
+                      maxBarSize={30}
+                      isAnimationActive={false}
+                    />
+                    <Bar
+                      dataKey="Revised"
+                      fill={activeShock && effectivePlan.gap > 0 ? "#b88c32" : "#103d30"}
+                      radius={[5, 5, 0, 0]}
+                      maxBarSize={30}
+                      isAnimationActive={false}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
 
               <div className="overflow-x-auto">

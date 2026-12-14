@@ -1,38 +1,49 @@
 @import "tailwindcss";
 
 :root {
-  --obsidian: #091e18;
-  --obsidian-soft: #102b23;
-  --ink: #102620;
-  --muted: #556660;
-  --green: #0f5c45;
-  --green-hover: #0b4936;
-  --emerald-bright: #1c7c5e;
-  --mint: #a8e4c0;
-  --mint-bar: #72be96;
-  --gold: #b88c32;
-  --gold-soft: #f6efe0;
-  --gold-line: #e4d2aa;
-  --light: #eaf4ee;
-  --ivory: #faf8f4;
-  --paper: #faf8f4;
-  --line: #e5e1d8;
-  --amber: #8a5612;
-  --amber-bg: #fdf6e7;
-  --amber-line: #ead5a8;
-  --dark: #091e18;
-  --dark-surface: #15382e;
+  /* Jeevan360 Signature Palette */
+  --obsidian: #071914;
+  --obsidian-soft: #0c261e;
+  --emerald: #103d30;
+  --emerald-mid: #165442;
+  --gold: #d6b975;
+  --gold-deep: #9c7d36;
+  --gold-soft: #f3ecda;
+  --gold-line: #dfd2b2;
+  --ivory: #f5f2e9;
+  --ivory-elevated: #fbf9f4;
+  --mint: #92e6bc;
+  --mint-bar: #5eb98d;
+
+  /* Semantic tokens */
+  --ink: #0a2019;
+  --muted: #52615b;
+  --green: #103d30;
+  --green-hover: #0a2b22;
+  --light: #e6f2ec;
+  --paper: #f5f2e9;
+  --line: #e2ddd0;
+  --amber: #8a5812;
+  --amber-bg: #fcf4e3;
+  --amber-line: #e6cfa0;
+  --dark: #071914;
+  --dark-surface: #103d30;
   --danger: #9f3c28;
   --white: #ffffff;
 }
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 html,
@@ -43,6 +54,10 @@ body {
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: "Fraunces", Georgia, "Times New Roman", serif;
 }
 
 .tabular-nums {
@@ -58,17 +73,24 @@ a:focus-visible {
 }
 
 input[type="range"] {
-  accent-color: var(--green);
+  accent-color: var(--emerald);
   cursor: pointer;
 }
 
+/* Safe area padding for mobile bottom navigation */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }
