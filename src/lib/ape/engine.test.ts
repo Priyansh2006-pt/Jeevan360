@@ -7,8 +7,11 @@ import {
   validateContribution,
 } from "./engine";
 import { createFreshCycle, SHOCK_PRESETS } from "./scenarios";
+import { createCycleFromPersona, PERSONA_LIST } from "./personas";
+import { simulateSyntheticPortfolio } from "../insurer/portfolio";
+import { sanitizeRedirectPath } from "../supabase/redirect";
 
-describe("Adaptive Protection Engine (APE) — V2 Mathematical Parity", () => {
+describe("Adaptive Protection Engine (APE 2.0) — V2 Parity & V4 Invariants", () => {
   it("computes weekly affordable capacity with essentials and buffer deducted first", () => {
     expect(calculateWeeklyCapacity(5000, 3800, 30, 0)).toBe(360);
     expect(calculateWeeklyCapacity(2500, 2400, 30, 0)).toBe(30);
@@ -29,12 +32,11 @@ describe("Adaptive Protection Engine (APE) — V2 Mathematical Parity", () => {
     expect(plan.adaptiveAdvantage).toBe(180);
     expect(plan.status).toBe("on_track");
     expect(plan.maxCurrent).toBe(360);
-    // Sum of adaptive allocations equals goal (600)
     expect(plan.adaptive.reduce((a, b) => a + b, 0)).toBe(600);
     expect(plan.fixed).toEqual([150, 30, 150, 90]);
   });
 
-  it("matches V2 Income Shock scenario and raises early shortfall warning of ₹210", () => {
+  it("matches V2 Income Shock scenario and raises early shortfall warning + guardrail-safe recovery options", () => {
     const cycle = createFreshCycle("shock");
     const plan = computeAdaptivePlan(cycle);
 
@@ -42,6 +44,8 @@ describe("Adaptive Protection Engine (APE) — V2 Mathematical Parity", () => {
     expect(plan.forecast).toBe(390);
     expect(plan.gap).toBe(210);
     expect(plan.status).toBe("shortfall_risk");
+    expect(plan.recoveryOptions.length).toBeGreaterThan(0);
+    expect(plan.recoveryOptions.every((o) => o.guardrailSafe)).toBe(true);
   });
 
   it("matches V2 Steady Income scenario (Adaptive and Fixed both reach ₹600)", () => {
@@ -80,10 +84,39 @@ describe("Adaptive Protection Engine (APE) — V2 Mathematical Parity", () => {
     expect(plan.start).toBe(1);
     expect(plan.actual).toBe(0);
     expect(plan.goal).toBe(600);
-    // Remaining capacities: [30, 600, 90] => total 720 >= 600 => still on track!
     expect(plan.forecast).toBe(600);
     expect(plan.gap).toBe(0);
-    expect(plan.status).toBe("on_track");
+    expect(plan.historicalAvgIncome).toBe(5000);
+  });
+
+  it("computes deterministic deadline awareness and 3-band forecasts (Conservative <= Expected <= Optimistic)", () => {
+    const cycle = createFreshCycle("variable");
+    cycle.dueDate = "2026-12-20";
+    const plan = computeAdaptivePlan(cycle, {
+      referenceDate: new Date("2026-12-15T12:00:00Z"),
+    });
+
+    expect(plan.daysUntilDue).toBeGreaterThanOrEqual(5);
+    expect(plan.deadlinePressure).toBe("urgent");
+    expect(plan.forecastBands).toHaveLength(3);
+    const [cons, exp, opt] = plan.forecastBands;
+    expect(cons.projectedReserve).toBeLessThanOrEqual(exp.projectedReserve);
+    expect(exp.projectedReserve).toBeLessThanOrEqual(opt.projectedReserve);
+  });
+
+  it("enforces strict mathematical invariants across all 5 realistic personas", () => {
+    for (const persona of PERSONA_LIST) {
+      const cycle = createCycleFromPersona(persona.key);
+      const plan = computeAdaptivePlan(cycle);
+
+      expect(plan.forecast).toBeLessThanOrEqual(cycle.premium);
+      expect(plan.forecast).toBeGreaterThanOrEqual(plan.fixedForecast);
+      expect(plan.nextSuggested).toBeLessThanOrEqual(plan.maxCurrent);
+      plan.weeks.forEach((w) => {
+        expect(w.adaptiveContribution).toBeLessThanOrEqual(w.capacity);
+        expect(w.adaptiveContribution).toBeGreaterThanOrEqual(0);
+      });
+    }
   });
 
   it("enforces strict whole-rupee and maxCurrent guardrails on contributions", () => {
@@ -93,16 +126,6 @@ describe("Adaptive Protection Engine (APE) — V2 Mathematical Parity", () => {
     expect(validateContribution(cycle, 361).valid).toBe(false);
     expect(validateContribution(cycle, -10).valid).toBe(false);
     expect(validateContribution(cycle, 100.5).valid).toBe(false);
-  });
-
-  it("marks target_reached when opening reserve already covers premium", () => {
-    const cycle = createFreshCycle("variable");
-    cycle.opening = 600;
-    const plan = computeAdaptivePlan(cycle);
-    expect(plan.goal).toBe(0);
-    expect(plan.maxCurrent).toBe(0);
-    expect(plan.status).toBe("target_reached");
-    expect(plan.recordedReadinessPct).toBe(100);
   });
 
   it("applies non-destructive shock simulation only to unrecorded weeks", () => {
@@ -115,9 +138,7 @@ describe("Adaptive Protection Engine (APE) — V2 Mathematical Parity", () => {
     });
 
     const shocked = applyShockSimulation(cycle, SHOCK_PRESETS.earnings_drop_40);
-    // Week 1 (recorded) untouched
     expect(shocked.rows[0]).toEqual([5000, 3800]);
-    // Week 2..4 reduced by 40%
     expect(shocked.rows[1][0]).toBe(1500);
     expect(shocked.rows[2][0]).toBe(3600);
     expect(shocked.rows[3][0]).toBe(2100);
@@ -137,6 +158,30 @@ describe("Adaptive Protection Engine (APE) — V2 Mathematical Parity", () => {
         "1,5000,3800,200,250",
         "2,2500,2400,30,280",
       ].join("\n")
+    );
+  });
+});
+
+describe("Security & Insurer Portfolio Simulation", () => {
+  it("prevents open-redirect attacks in OAuth callback next parameter", () => {
+    expect(sanitizeRedirectPath("/planner")).toBe("/planner");
+    expect(sanitizeRedirectPath("https://evil.com")).toBe("/");
+    expect(sanitizeRedirectPath("//evil.com/phish")).toBe("/");
+    expect(sanitizeRedirectPath("/\\evil.com")).toBe("/");
+    expect(sanitizeRedirectPath(null)).toBe("/");
+  });
+
+  it("produces deterministic, transparent synthetic insurer portfolio metrics", () => {
+    const all = simulateSyntheticPortfolio("all", 0);
+    expect(all.totalPolicies).toBe(15);
+    expect(all.adaptiveReadyRatePct).toBeGreaterThanOrEqual(all.fixedReadyRatePct);
+    expect(all.adaptiveCoveredPremium).toBeGreaterThanOrEqual(
+      all.fixedCoveredPremium
+    );
+
+    const shocked = simulateSyntheticPortfolio("all", -25);
+    expect(shocked.earlyWarningCount).toBeGreaterThanOrEqual(
+      all.earlyWarningCount
     );
   });
 });

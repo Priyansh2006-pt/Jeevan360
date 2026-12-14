@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { computeAdaptivePlan, validateContribution } from "@/lib/ape/engine";
-import { mapDbToCycleState } from "../../route";
-import { MAX_INR, type ScenarioKey } from "@/lib/ape/types";
+import { mapDbToCycleState } from "@/lib/supabase/mappers";
+import { MAX_INR, type PersonaKey, type ScenarioKey } from "@/lib/ape/types";
 
 const RecordContributionSchema = z.object({
   contribution: z.number().int().min(0).max(MAX_INR),
@@ -16,7 +16,10 @@ export async function POST(
   const { id } = await context.params;
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
+    return NextResponse.json(
+      { error: "Supabase not configured" },
+      { status: 503 }
+    );
   }
 
   const {
@@ -63,6 +66,7 @@ export async function POST(
     cycleRow as {
       id: string;
       title: string;
+      persona_key?: PersonaKey;
       scenario_key: ScenarioKey;
       premium_target_inr: number;
       opening_reserve_inr: number;
@@ -74,7 +78,6 @@ export async function POST(
     records ?? []
   );
 
-  // Authoritative server-side APE guardrail validation
   const validation = validateContribution(cycle, parsed.data.contribution);
   if (!validation.valid) {
     return NextResponse.json(
@@ -84,26 +87,31 @@ export async function POST(
   }
 
   const plan = computeAdaptivePlan(cycle);
+
+  // Transactional DB-level guardrail check + row lock insert
+  const { data: inserted, error: rpcErr } = await supabase.rpc(
+    "record_week_contribution",
+    {
+      p_cycle_id: id,
+      p_contribution: parsed.data.contribution,
+      p_suggested: plan.nextSuggested,
+    }
+  );
+
+  if (rpcErr || !inserted) {
+    const status = rpcErr?.message?.includes("GUARDRAIL_VIOLATION")
+      ? 422
+      : rpcErr?.message?.includes("CYCLE_COMPLETE")
+        ? 409
+        : 500;
+    return NextResponse.json(
+      { error: rpcErr?.message ?? "Failed to record week contribution" },
+      { status }
+    );
+  }
+
   const weekIdx = plan.start;
   const [income, cost] = cycle.rows[weekIdx];
-  const reserveAfter = plan.actual + parsed.data.contribution;
-
-  const { error: insertErr } = await supabase
-    .from("contribution_records")
-    .insert({
-      cycle_id: id,
-      week_number: weekIdx + 1,
-      net_income_inr: income,
-      essential_expenses_inr: cost,
-      affordable_limit_inr: plan.maxCurrent,
-      suggested_amount_inr: plan.nextSuggested,
-      contribution_inr: parsed.data.contribution,
-      reserve_after_inr: reserveAfter,
-    });
-
-  if (insertErr) {
-    return NextResponse.json({ error: insertErr.message }, { status: 500 });
-  }
 
   const updatedCycle = {
     ...cycle,
@@ -132,7 +140,10 @@ export async function DELETE(
   const { id } = await context.params;
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
+    return NextResponse.json(
+      { error: "Supabase not configured" },
+      { status: 503 }
+    );
   }
 
   const {
@@ -142,30 +153,15 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // LIFO undo: delete only the latest recorded week
-  const { data: latest } = await supabase
-    .from("contribution_records")
-    .select("id, week_number")
-    .eq("cycle_id", id)
-    .order("week_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const { data: undoneWeek, error: rpcErr } = await supabase.rpc(
+    "undo_last_contribution",
+    { p_cycle_id: id }
+  );
 
-  if (!latest) {
-    return NextResponse.json(
-      { error: "No recorded weeks to undo." },
-      { status: 404 }
-    );
+  if (rpcErr) {
+    const status = rpcErr.message.includes("NO_RECORDS_TO_UNDO") ? 404 : 500;
+    return NextResponse.json({ error: rpcErr.message }, { status });
   }
 
-  const { error } = await supabase
-    .from("contribution_records")
-    .delete()
-    .eq("id", latest.id);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ undoneWeek: latest.week_number });
+  return NextResponse.json({ undoneWeek });
 }

@@ -447,6 +447,7 @@ export function PlannerTab() {
                     Projected outcome
                   </th>
                   <th className="py-2.5 text-right font-bold">Fixed</th>
+                  <th className="py-2.5 text-right font-bold">Catch-up</th>
                   <th className="py-2.5 text-right font-bold">Adaptive</th>
                 </tr>
               </thead>
@@ -458,6 +459,9 @@ export function PlannerTab() {
                   <td className="py-2.5 text-right text-[var(--muted)]">
                     {formatInr(plan.fixedForecast)}
                   </td>
+                  <td className="py-2.5 text-right text-[var(--muted)]">
+                    {formatInr(plan.catchUpForecast)}
+                  </td>
                   <td className="py-2.5 text-right font-bold text-[var(--ink)]">
                     {formatInr(plan.forecast)}
                   </td>
@@ -468,6 +472,9 @@ export function PlannerTab() {
                   </td>
                   <td className="py-2.5 text-right text-[var(--muted)]">
                     {formatInr(plan.fixedGap)}
+                  </td>
+                  <td className="py-2.5 text-right text-[var(--muted)]">
+                    {formatInr(plan.catchUpGap)}
                   </td>
                   <td
                     className={cn(
@@ -485,6 +492,9 @@ export function PlannerTab() {
                     Extra funds vs. fixed
                   </td>
                   <td className="py-2.5 text-right text-[var(--muted)]">—</td>
+                  <td className="py-2.5 text-right text-[var(--muted)]">
+                    {formatInr(plan.catchUpForecast - plan.fixedForecast)}
+                  </td>
                   <td className="py-2.5 text-right font-bold text-[var(--green)]">
                     {plan.adaptiveAdvantage > 0
                       ? `+${formatInr(plan.adaptiveAdvantage)}`
