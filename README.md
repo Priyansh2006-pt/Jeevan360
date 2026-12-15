@@ -10,7 +10,21 @@ An affordability-aware life insurance premium-readiness platform built for India
 
 **[Live Demo](https://jeevan-360.vercel.app)** · **[Interactive Workspace](https://jeevan-360.vercel.app/workspace)** · **[2-Min Judge Walkthrough](https://jeevan-360.vercel.app/workspace?judge=1)** · **[Insurer View](https://jeevan-360.vercel.app/workspace?tab=insurer)**
 
+[![Jeevan360 CI](https://github.com/Priyansh2006-pt/Jeevan360/actions/workflows/ci.yml/badge.svg)](https://github.com/Priyansh2006-pt/Jeevan360/actions/workflows/ci.yml)
+
 </div>
+
+---
+
+## Product Preview
+
+<p align="center">
+  <img src="./docs/screenshots/landing.png" alt="Jeevan360 Flagship Landing Page" width="100%" />
+</p>
+
+| Customer Command Center (`/workspace`) | Insurer Intelligence Dashboard (`/workspace?tab=insurer`) |
+| :---: | :---: |
+| <img src="./docs/screenshots/workspace.png" alt="Jeevan360 Customer Command Center" width="100%" /> | <img src="./docs/screenshots/insurer.png" alt="Jeevan360 Insurer Intelligence Dashboard" width="100%" /> |
 
 ---
 
