@@ -22,7 +22,7 @@ An affordability-aware life insurance premium-readiness platform built for India
   <img src="./docs/screenshots/landing.png" alt="Jeevan360 Flagship Landing Page" width="100%" />
 </p>
 
-| Customer Command Center (`/workspace`) | Insurer Intelligence Dashboard (`/workspace?tab=insurer`) |
+| Customer Command Center | Insurer Intelligence Dashboard |
 | :---: | :---: |
 | <img src="./docs/screenshots/workspace.png" alt="Jeevan360 Customer Command Center" width="100%" /> | <img src="./docs/screenshots/insurer.png" alt="Jeevan360 Insurer Intelligence Dashboard" width="100%" /> |
 
@@ -64,8 +64,8 @@ Delivery partners, cab drivers, home-based entrepreneurs, freelancers, and small
 | :--- | :--- | :--- |
 | **Landing Page** | [`/`](https://jeevan-360.vercel.app) | Custom geometric logo intro, animated income-to-reserve SVG, live interactive APE preview, and 5 persona entry cards |
 | **Customer Overview** | [`/workspace`](https://jeevan-360.vercel.app/workspace) | Animated Readiness Ring, explainable weekly recommendation, one-click Quick Record / Pause (`₹0`), and deterministic/history-informed outlook |
-| **Income & Plan** | `/workspace?tab=planner` | 4 preset scenarios, lockable assumptions after first record, editable weekly tracker, and 3-way comparison (**Adaptive** vs. **Catch-Up** vs. **Fixed**) |
-| **Protection Recovery Lab** | `/workspace?tab=recovery` | 6 real-world shocks (*40% income drop*, *₹1,500 medical bill*, *₹1,200 vehicle repair*, *₹0 missed week*, *seasonal dip*, *festival peak*) + custom sliders + Before-vs-After chart |
+| **Income & Plan** | [`/workspace?tab=planner`](https://jeevan-360.vercel.app/workspace?tab=planner) | 4 preset scenarios, lockable assumptions after first record, editable weekly tracker, and 3-way comparison (**Adaptive** vs. **Catch-Up** vs. **Fixed**) |
+| **Protection Recovery Lab** | [`/workspace?tab=recovery`](https://jeevan-360.vercel.app/workspace?tab=recovery) | 6 real-world shocks (*40% income drop*, *₹1,500 medical bill*, *₹1,200 vehicle repair*, *₹0 missed week*, *seasonal dip*, *festival peak*) + custom sliders + Before-vs-After chart |
 | **Insurer Intelligence** | [`/workspace?tab=insurer`](https://jeevan-360.vercel.app/workspace?tab=insurer) | Reproducible 15-profile synthetic cohort engine, segment filters, macro shock slider, Concept Note §08 pilot impact modeller, and CSV export |
 | **2-Min Judge Keynote** | [`/workspace?judge=1`](https://jeevan-360.vercel.app/workspace?judge=1) | No-login 5-chapter interactive walkthrough running inside an isolated sandbox (never alters authenticated user data) |
 | **Bharat Mode & Nudges** | Built into `/workspace` | Instant **English / हिन्दी** switching, Indian `₹` (`en-IN`) formatting, simulated WhatsApp nudge previews, and mobile bottom navigation |
@@ -90,11 +90,11 @@ All engine math is pure, deterministic TypeScript shared between browser preview
 ## System Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Client["Next.js 15 App Router"]
         Landing["/ Landing Page"]
         Login["/login Google & Email Auth"]
-        Workspace["/workspace Customer + Insurer Studio"]
+        Workspace["/workspace Customer & Insurer Studio"]
         APE_Client["Shared APE Engine (src/lib/ape)"]
     end
 
