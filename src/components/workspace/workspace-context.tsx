@@ -63,6 +63,8 @@ interface WorkspaceContextValue {
   shockedPlan: ApeComputation | null;
   setActiveShock: (shock: ShockConfig | null) => void;
   applyActiveShockToCycle: () => Promise<void>;
+  canRestorePreShock: boolean;
+  restorePreShockRows: () => Promise<void>;
   // Cycle & persona mutations
   selectPersona: (personaKey: Exclude<PersonaKey, "custom">) => Promise<void>;
   selectScenario: (scenario: Exclude<ScenarioKey, "custom">) => Promise<void>;
@@ -164,6 +166,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [judgeModeOpen, setJudgeModeOpenState] = useState(false);
   const [activeShock, setActiveShock] = useState<ShockConfig | null>(null);
+  const [preShockRows, setPreShockRows] = useState<[number, number][] | null>(
+    null
+  );
   const [user, setUser] = useState<AuthProfile | null>(null);
   const [mode, setMode] = useState<"demo" | "cloud">("demo");
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
@@ -335,6 +340,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const selectPersona = useCallback(
     async (personaKey: Exclude<PersonaKey, "custom">) => {
       setActiveShock(null);
+      setPreShockRows(null);
       if (isSandboxActive) {
         setCycle(createCycleFromPersona(personaKey));
         return;
@@ -371,6 +377,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const selectScenario = useCallback(
     async (scenario: Exclude<ScenarioKey, "custom">) => {
       setActiveShock(null);
+      setPreShockRows(null);
       if (isSandboxActive) {
         setCycle(createFreshCycle(scenario, cycle.personaKey));
         return;
@@ -463,6 +470,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const applyActiveShockToCycle = useCallback(async () => {
     if (!activeShock) return;
+    setPreShockRows((prev) => prev ?? cycle.rows.map(([i, c]) => [i, c]));
     const next = applyShockSimulation(cycle, activeShock);
     setCycle(next);
     setActiveShock(null);
@@ -473,6 +481,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       await enqueueCloudPatch(cycle.id, { rows: next.rows });
     }
   }, [activeShock, cycle, mode, isSandboxActive, enqueueCloudPatch]);
+
+  const restorePreShockRows = useCallback(async () => {
+    if (!preShockRows) return;
+    const restoredRows = preShockRows.map(
+      ([i, c]) => [i, c] as [number, number]
+    );
+    const next: CycleState = { ...cycle, rows: restoredRows };
+    setCycle(next);
+    setPreShockRows(null);
+    setActiveShock(null);
+    if (isSandboxActive) return;
+    if (mode === "demo") {
+      saveDemoCycle(next);
+    } else if (cycle.id) {
+      await enqueueCloudPatch(cycle.id, { rows: restoredRows });
+    }
+  }, [preShockRows, cycle, mode, isSandboxActive, enqueueCloudPatch]);
 
   const recordWeek = useCallback(
     async (amount: number): Promise<{ ok: boolean; message: string }> => {
@@ -607,6 +632,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setSyncError(null);
     sandboxSnapshotRef.current = null;
     setJudgeModeOpenState(false);
+    setPreShockRows(null);
     setCycle(loadValidatedDemoCycle());
   }, []);
 
@@ -628,6 +654,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         shockedPlan,
         setActiveShock,
         applyActiveShockToCycle,
+        canRestorePreShock: preShockRows !== null,
+        restorePreShockRows,
         selectPersona,
         selectScenario,
         updateAssumption,

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Lock, PauseCircle, Sparkles } from "lucide-react";
+import { Lock, PauseCircle, RotateCcw, Sparkles, Undo2 } from "lucide-react";
 import { useWorkspace } from "@/components/workspace/workspace-context";
 import { SCENARIO_LIST } from "@/lib/ape/scenarios";
 import type { ScenarioKey } from "@/lib/ape/types";
@@ -24,9 +24,12 @@ export function PlannerTab() {
     cycle,
     plan,
     selectScenario,
+    selectPersona,
     updateAssumption,
     updateWeekRow,
     recordWeek,
+    undoLastWeek,
+    resetDemo,
   } = useWorkspace();
 
   const [chosenStr, setChosenStr] = useState(String(plan.nextSuggested));
@@ -319,10 +322,45 @@ export function PlannerTab() {
           <div>
             <CardTitle>Weekly income &amp; essentials tracker</CardTitle>
             <CardDescription>
-              Edit unrecorded weeks to see live affordability limits and
-              adaptive recalculations.
+              {cycle.records.length > 0
+                ? `${cycle.records.length} of ${cycle.rows.length} week(s) recorded and locked. Undo or reset to edit locked weeks.`
+                : "Edit unrecorded weeks to see live affordability limits and adaptive recalculations."}
             </CardDescription>
           </div>
+          {cycle.records.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-lg"
+                onClick={async () => {
+                  const res = await undoLastWeek();
+                  setRecordError(!res.ok);
+                  setRecordMsg(res.message);
+                }}
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                Undo last week
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-lg"
+                onClick={async () => {
+                  if (cycle.personaKey !== "custom") {
+                    await selectPersona(cycle.personaKey);
+                  } else {
+                    await resetDemo();
+                  }
+                  setRecordError(false);
+                  setRecordMsg("Cycle reset — all weeks are editable again.");
+                }}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset cycle
+              </Button>
+            </div>
+          )}
         </CardHeader>
 
         <div className="overflow-x-auto">

@@ -51,6 +51,10 @@ export function RecoveryLabTab() {
     shockedPlan,
     setActiveShock,
     applyActiveShockToCycle,
+    canRestorePreShock,
+    restorePreShockRows,
+    undoLastWeek,
+    resetDemo,
   } = useWorkspace();
 
   const [incomePct, setIncomePct] = useState(-40);
@@ -58,6 +62,7 @@ export function RecoveryLabTab() {
   const [scope, setScope] = useState<"next_week" | "all_remaining">(
     "all_remaining"
   );
+  const [appliedNotice, setAppliedNotice] = useState<string | null>(null);
 
   function triggerCustom(
     nextPct: number,
@@ -67,6 +72,7 @@ export function RecoveryLabTab() {
     setIncomePct(nextPct);
     setExtraCost(nextCost);
     setScope(nextScope);
+    setAppliedNotice(null);
     if (nextPct === 0 && nextCost === 0) {
       setActiveShock(null);
       return;
@@ -109,9 +115,28 @@ export function RecoveryLabTab() {
           <CheckCircle2 className="w-8 h-8 text-[var(--green)] mx-auto mb-2" />
           <CardTitle>All weeks in this cycle are already recorded</CardTitle>
           <p className="text-xs text-[var(--muted)] mt-1">
-            Undo a recorded week in Activity or switch personas in Overview to
-            stress-test upcoming weeks.
+            Undo a recorded week or reset the cycle to stress-test upcoming
+            weeks.
           </p>
+          <div className="flex flex-wrap justify-center gap-2 mt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-lg"
+              onClick={() => void undoLastWeek()}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Undo last week
+            </Button>
+            <Button
+              variant="default"
+              size="sm"
+              className="rounded-lg"
+              onClick={() => void resetDemo()}
+            >
+              Reset cycle
+            </Button>
+          </div>
         </Card>
       ) : (
         <>
@@ -126,6 +151,7 @@ export function RecoveryLabTab() {
                   type="button"
                   aria-pressed={selected}
                   onClick={() => {
+                    setAppliedNotice(null);
                     if (selected) {
                       setActiveShock(null);
                     } else {
@@ -262,29 +288,74 @@ export function RecoveryLabTab() {
                       : "Select any shock above to compare against your baseline plan."}
                   </CardDescription>
                 </div>
-                {activeShock && (
-                  <div className="flex gap-2">
+                {activeShock ? (
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       variant="default"
                       size="sm"
                       className="rounded-lg"
-                      onClick={() => void applyActiveShockToCycle()}
+                      onClick={async () => {
+                        const label = activeShock.label;
+                        await applyActiveShockToCycle();
+                        setAppliedNotice(
+                          `Applied "${label}" to unrecorded weeks. Baseline and Revised now reflect your updated cycle.`
+                        );
+                      }}
                     >
                       <Check className="w-3.5 h-3.5" />
-                      Apply
+                      Apply to plan
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
                       className="rounded-lg"
-                      onClick={() => setActiveShock(null)}
+                      onClick={() => {
+                        setActiveShock(null);
+                        setAppliedNotice(null);
+                      }}
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      Reset
+                      Clear preview
                     </Button>
                   </div>
+                ) : (
+                  canRestorePreShock && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-lg"
+                      onClick={async () => {
+                        await restorePreShockRows();
+                        setAppliedNotice(null);
+                      }}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Restore original baseline
+                    </Button>
+                  )
                 )}
               </CardHeader>
+
+              {(appliedNotice || canRestorePreShock) && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#cfe5d7] bg-[var(--light)] px-3.5 py-2.5 text-xs text-[var(--green)]">
+                  <span>
+                    {appliedNotice ??
+                      "An applied shock is currently active in your baseline cycle."}
+                  </span>
+                  {canRestorePreShock && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await restorePreShockRows();
+                        setAppliedNotice(null);
+                      }}
+                      className="font-semibold underline underline-offset-2 hover:opacity-80 cursor-pointer shrink-0"
+                    >
+                      Restore original baseline
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-3 gap-3 mb-4 text-xs">
                 <div className="rounded-xl bg-[var(--ivory)] border border-[var(--line)] p-3">
@@ -356,6 +427,7 @@ export function RecoveryLabTab() {
                       tick={{ fill: "#52615b", fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
+                      domain={[0, (dataMax: number) => Math.max(dataMax, 100)]}
                       tickFormatter={(v) => `₹${v}`}
                     />
                     <Tooltip

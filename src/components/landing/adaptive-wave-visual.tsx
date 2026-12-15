@@ -56,9 +56,9 @@ export function AdaptiveWaveVisual({ compact = false }: { compact?: boolean }) {
           strokeWidth="1.3"
         />
         <text
-          x="430"
+          x="30"
           y="40"
-          textAnchor="end"
+          textAnchor="start"
           fill="#D6B975"
           fontSize="10"
           fontFamily="JetBrains Mono, monospace"
