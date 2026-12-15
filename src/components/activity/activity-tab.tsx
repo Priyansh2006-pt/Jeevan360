@@ -15,8 +15,9 @@ import { Badge } from "@/components/ui/badge";
 import { formatInr } from "@/lib/format";
 
 export function ActivityTab() {
-  const { cycle, plan, mode, undoLastWeek, resetDemo, setActiveTab } =
+  const { cycle, plan, lang, mode, undoLastWeek, resetDemo, setActiveTab } =
     useWorkspace();
+  const hi = lang === "hi";
   const [message, setMessage] = useState("");
 
   async function handleUndo() {
@@ -62,19 +63,25 @@ export function ActivityTab() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <div className="text-[10px] font-bold tracking-[1.6px] uppercase text-[var(--green)]">
-            Contribution history
+            {hi ? "योगदान इतिहास" : "Contribution history"}
           </div>
           <h1 className="text-3xl sm:text-[34px] font-bold tracking-[-0.03em] leading-tight text-[var(--ink)] mt-1">
-            Your activity
+            {hi ? "आपकी गतिविधि" : "Your activity"}
           </h1>
           <p className="text-sm text-[var(--muted)] mt-1">
-            Auditable ledger of your simulated weekly contributions.
+            {hi
+              ? "आपके सिम्युलेटेड साप्ताहिक योगदान का पूरा रिकॉर्ड।"
+              : "Auditable ledger of your simulated weekly contributions."}
           </p>
         </div>
         <Badge variant="pill">
           {mode === "cloud"
-            ? "Supabase cloud records"
-            : "Local demo records only"}
+            ? hi
+              ? "Supabase क्लाउड रिकॉर्ड"
+              : "Supabase cloud records"
+            : hi
+              ? "केवल स्थानीय डेमो रिकॉर्ड"
+              : "Local demo records only"}
         </Badge>
       </div>
 
@@ -82,7 +89,7 @@ export function ActivityTab() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--muted)]">
-            <span>Weeks recorded</span>
+            <span>{hi ? "दर्ज सप्ताह" : "Weeks recorded"}</span>
             <CalendarCheck className="w-4 h-4 text-[var(--green)]" />
           </div>
           <strong className="block font-mono text-2xl font-bold text-[var(--ink)] mt-1.5 tabular-nums">
@@ -92,7 +99,7 @@ export function ActivityTab() {
 
         <div className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--muted)]">
-            <span>Average weekly set-aside</span>
+            <span>{hi ? "औसत साप्ताहिक बचत" : "Average weekly set-aside"}</span>
             <Wallet className="w-4 h-4 text-[var(--green)]" />
           </div>
           <strong className="block font-mono text-2xl font-bold text-[var(--ink)] mt-1.5 tabular-nums">
@@ -102,7 +109,7 @@ export function ActivityTab() {
 
         <div className="rounded-2xl border border-[var(--line)] bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--muted)]">
-            <span>Current demo reserve</span>
+            <span>{hi ? "वर्तमान डेमो रिज़र्व" : "Current demo reserve"}</span>
             <Badge variant="recorded">{Math.round(plan.recordedReadinessPct)}%</Badge>
           </div>
           <strong className="block font-mono text-2xl font-bold text-[var(--green)] mt-1.5 tabular-nums">

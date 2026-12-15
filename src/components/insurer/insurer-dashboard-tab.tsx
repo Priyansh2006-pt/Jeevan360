@@ -20,6 +20,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useWorkspace } from "@/components/workspace/workspace-context";
 import {
   buildPortfolioReportCsv,
   simulateSyntheticPortfolio,
@@ -36,16 +37,18 @@ import { Badge } from "@/components/ui/badge";
 import { formatInr } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const SEGMENTS: { key: CohortSegment; label: string }[] = [
-  { key: "all", label: "All segments (15)" },
-  { key: "delivery", label: "Delivery" },
-  { key: "cab_driver", label: "Cab drivers" },
-  { key: "home_entrepreneur", label: "Home entrepreneurs" },
-  { key: "freelancer", label: "Freelancers" },
-  { key: "small_business", label: "Small business" },
+const SEGMENTS: { key: CohortSegment; label: string; labelHi: string }[] = [
+  { key: "all", label: "All segments (15)", labelHi: "सभी वर्ग (15)" },
+  { key: "delivery", label: "Delivery", labelHi: "डिलीवरी" },
+  { key: "cab_driver", label: "Cab drivers", labelHi: "कैब ड्राइवर" },
+  { key: "home_entrepreneur", label: "Home entrepreneurs", labelHi: "गृह उद्यमी" },
+  { key: "freelancer", label: "Freelancers", labelHi: "फ्रीलांसर" },
+  { key: "small_business", label: "Small business", labelHi: "छोटे व्यापारी" },
 ];
 
 export function InsurerDashboardTab() {
+  const { lang } = useWorkspace();
+  const hi = lang === "hi";
   const [segment, setSegment] = useState<CohortSegment>("all");
   const [macroShockPct, setMacroShockPct] = useState(0);
 
@@ -112,15 +115,15 @@ export function InsurerDashboardTab() {
         <div>
           <div className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[1.6px] uppercase text-[var(--gold)]">
             <Building2 className="w-3.5 h-3.5" />
-            Enterprise Demonstration View
+            {hi ? "एंटरप्राइज़ डेमो व्यू" : "Enterprise Demonstration View"}
           </div>
           <h1 className="text-3xl sm:text-[36px] font-bold tracking-[-0.03em] leading-tight text-[var(--ink)] mt-1">
-            Insurer Intelligence Dashboard
+            {hi ? "बीमा इंटेलिजेंस डैशबोर्ड" : "Insurer Intelligence Dashboard"}
           </h1>
           <p className="text-sm text-[var(--muted)] mt-1 max-w-2xl">
-            Aggregated readiness signals, early-warning risk tiers, and
-            reproducible synthetic business-impact modelling for irregular-income
-            cohorts.
+            {hi
+              ? "अनियमित आय वाले ग्राहकों के लिए समेकित तैयारी संकेत, प्रारंभिक जोखिम स्तर और पुनरुत्पादनीय सिंथेटिक प्रभाव मॉडलिंग।"
+              : "Aggregated readiness signals, early-warning risk tiers, and reproducible synthetic business-impact modelling for irregular-income cohorts."}
           </p>
         </div>
         <Button
@@ -129,17 +132,16 @@ export function InsurerDashboardTab() {
           onClick={handleExportReport}
         >
           <Download className="w-4 h-4" />
-          Download Simulation CSV
+          {hi ? "सिमुलेशन CSV डाउनलोड करें" : "Download Simulation CSV"}
         </Button>
       </div>
 
       {/* Explicit Transparency Banner */}
       <div className="rounded-2xl border border-[var(--gold-line)] bg-[var(--gold-soft)] px-4 py-3 text-xs text-[var(--ink)] leading-relaxed">
-        <strong>Synthetic Simulation Notice:</strong> All figures below are
-        computed deterministically from 15 synthetic irregular-income profiles
-        using the Adaptive Protection Engine. They do <strong>not</strong>{" "}
-        represent actual SBI Life customer data or claim proven persistency
-        gains.
+        <strong>{hi ? "सिंथेटिक सिमुलेशन सूचना:" : "Synthetic Simulation Notice:"}</strong>{" "}
+        {hi
+          ? "नीचे दिए गए सभी आंकड़े Adaptive Protection Engine द्वारा 15 काल्पनिक प्रोफ़ाइल से गणना किए गए हैं। ये वास्तविक SBI Life डेटा नहीं हैं।"
+          : "All figures below are computed deterministically from 15 synthetic irregular-income profiles using the Adaptive Protection Engine. They do not represent actual SBI Life customer data or claim proven persistency gains."}
       </div>
 
       {/* Cohort Filters + Macro Shock Control */}
@@ -159,7 +161,7 @@ export function InsurerDashboardTab() {
                     : "bg-[var(--ivory)] text-[var(--muted)] hover:bg-[#ece8df]"
                 )}
               >
-                {s.label}
+                {hi ? s.labelHi : s.label}
               </button>
             ))}
           </div>
@@ -168,7 +170,7 @@ export function InsurerDashboardTab() {
             <SlidersHorizontal className="w-4 h-4 text-[var(--green)] shrink-0" />
             <label className="flex-1 text-xs text-[var(--muted)]">
               <div className="flex justify-between font-semibold mb-1">
-                <span>Macro income shock</span>
+                <span>{hi ? "व्यापक आय झटका" : "Macro income shock"}</span>
                 <span className="font-mono text-[var(--ink)]">
                   {macroShockPct >= 0 ? `+${macroShockPct}%` : `${macroShockPct}%`}
                 </span>
@@ -191,57 +193,59 @@ export function InsurerDashboardTab() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rounded-2xl border border-[var(--obsidian)] bg-[var(--obsidian)] text-white p-5">
           <div className="flex items-center justify-between text-xs text-[#9ec0b1]">
-            <span>Adaptive readiness</span>
+            <span>{hi ? "अडैप्टिव तैयारी" : "Adaptive readiness"}</span>
             <CheckCircle2 className="w-4 h-4 text-[#a8e4c0]" />
           </div>
           <strong className="block font-mono text-3xl font-bold mt-2 tabular-nums">
             {summary.adaptiveReadyRatePct}%
           </strong>
           <span className="text-[11px] text-[#9ec0b1]">
-            {summary.adaptiveReadyCount} of {summary.totalPolicies} synthetic
-            policies
+            {hi
+              ? `${summary.totalPolicies} में से ${summary.adaptiveReadyCount} सिंथेटिक पॉलिसी तैयार`
+              : `${summary.adaptiveReadyCount} of ${summary.totalPolicies} synthetic policies`}
           </span>
         </div>
 
         <div className="rounded-2xl border border-[var(--line)] bg-white p-5">
           <div className="flex items-center justify-between text-xs text-[var(--muted)]">
-            <span>Conventional fixed</span>
+            <span>{hi ? "पारंपरिक फिक्स्ड प्लान" : "Conventional fixed"}</span>
             <Users className="w-4 h-4 text-[var(--muted)]" />
           </div>
           <strong className="block font-mono text-3xl font-bold mt-2 text-[var(--ink)] tabular-nums">
             {summary.fixedReadyRatePct}%
           </strong>
           <span className="text-[11px] text-[var(--muted)]">
-            {summary.fixedReadyCount} of {summary.totalPolicies} ready on equal
-            weekly plan
+            {hi
+              ? `${summary.totalPolicies} में से ${summary.fixedReadyCount} फिक्स्ड प्लान पर तैयार`
+              : `${summary.fixedReadyCount} of ${summary.totalPolicies} ready on equal weekly plan`}
           </span>
         </div>
 
         <div className="rounded-2xl border border-[var(--line)] bg-white p-5">
           <div className="flex items-center justify-between text-xs text-[var(--muted)]">
-            <span>Simulated APE lift</span>
+            <span>{hi ? "अनुमानित APE बढ़त" : "Simulated APE lift"}</span>
             <TrendingUp className="w-4 h-4 text-[var(--gold)]" />
           </div>
           <strong className="block font-mono text-3xl font-bold mt-2 text-[var(--green)] tabular-nums">
             +{summary.simulatedLiftPp} pp
           </strong>
           <span className="text-[11px] text-[var(--muted)]">
-            +{formatInr(summary.adaptiveCoveredPremium - summary.fixedCoveredPremium)}/mo
-            funded
+            +{formatInr(summary.adaptiveCoveredPremium - summary.fixedCoveredPremium)}/mo{" "}
+            {hi ? "अतिरिक्त फंडिंग" : "funded"}
           </span>
         </div>
 
         <div className="rounded-2xl border border-[var(--amber-line)] bg-[var(--amber-bg)] p-5">
           <div className="flex items-center justify-between text-xs text-[var(--amber)]">
-            <span>Early-warning queue</span>
+            <span>{hi ? "प्रारंभिक चेतावनी कतार" : "Early-warning queue"}</span>
             <AlertTriangle className="w-4 h-4 text-[var(--amber)]" />
           </div>
           <strong className="block font-mono text-3xl font-bold mt-2 text-[var(--amber)] tabular-nums">
             {summary.earlyWarningCount}
           </strong>
           <span className="text-[11px] text-[var(--amber)]">
-            {summary.tierDistribution.watch} watch ·{" "}
-            {summary.tierDistribution.at_risk} at risk
+            {summary.tierDistribution.watch} {hi ? "निगरानी" : "watch"} ·{" "}
+            {summary.tierDistribution.at_risk} {hi ? "जोखिम में" : "at risk"}
           </span>
         </div>
       </div>

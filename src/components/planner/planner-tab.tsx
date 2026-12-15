@@ -23,6 +23,7 @@ export function PlannerTab() {
   const {
     cycle,
     plan,
+    lang,
     selectScenario,
     selectPersona,
     updateAssumption,
@@ -31,6 +32,7 @@ export function PlannerTab() {
     undoLastWeek,
     resetDemo,
   } = useWorkspace();
+  const hi = lang === "hi";
 
   const [chosenStr, setChosenStr] = useState(String(plan.nextSuggested));
   const [recordMsg, setRecordMsg] = useState<string>("");
@@ -66,17 +68,20 @@ export function PlannerTab() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <div className="text-[10px] font-bold tracking-[1.6px] uppercase text-[var(--green)]">
-            Funding workspace
+            {hi ? "बचत योजना कार्यक्षेत्र" : "Funding workspace"}
           </div>
           <h1 className="text-3xl sm:text-[34px] font-bold tracking-[-0.03em] leading-tight text-[var(--ink)] mt-1">
-            Income &amp; contribution plan
+            {hi ? "आय और योगदान योजना" : "Income & contribution plan"}
           </h1>
           <p className="text-sm text-[var(--muted)] mt-1">
-            Switch scenarios, tune affordability guardrails, simulate shocks,
-            and record weekly contributions.
+            {hi
+              ? "परिदृश्य बदलें, अपनी बचत सीमा तय करें, और साप्ताहिक योगदान दर्ज करें।"
+              : "Switch scenarios, tune affordability guardrails, simulate shocks, and record weekly contributions."}
           </p>
         </div>
-        <Badge variant="pill">All data is synthetic</Badge>
+        <Badge variant="pill">
+          {hi ? "सभी डेटा सिम्युलेटेड है" : "All data is synthetic"}
+        </Badge>
       </div>
 
       {/* Scenario Selector Strip */}
@@ -98,7 +103,7 @@ export function PlannerTab() {
             >
               <div className="flex items-center justify-between gap-2">
                 <strong className="text-sm text-[var(--ink)]">
-                  {preset.label}
+                  {hi ? preset.labelHi : preset.label}
                 </strong>
                 {active && (
                   <span className="h-2 w-2 rounded-full bg-[var(--green)]" />
