@@ -1,64 +1,128 @@
+<div align="center">
+
+<img src="./public/brand/jeevan360-symbol.svg" alt="Jeevan360 Logo" width="72" height="72" />
+
 # Jeevan360
 
-*Income changes. Protection shouldn't.*
+### *Income changes. Protection shouldn't.*
 
-Jeevan360 is a life insurance premium-readiness prototype built for **SBI Life IdeationX 3.0**. It is designed for people with irregular weekly earnings—delivery partners, cab drivers, home-based entrepreneurs, freelancers, and small shop owners—who can afford a policy over a month but struggle when a fixed due date lands on a slow week.
+An affordability-aware life insurance premium-readiness platform built for India's irregular-income workforce — created for **SBI Life IdeationX 3.0**.
 
-> We change how the customer prepares for a premium, not the premium amount, due date, or insurance contract.
+**[Live Demo](https://jeevan-360.vercel.app)** · **[Interactive Workspace](https://jeevan-360.vercel.app/workspace)** · **[2-Min Judge Walkthrough](https://jeevan-360.vercel.app/workspace?judge=1)** · **[Insurer View](https://jeevan-360.vercel.app/workspace?tab=insurer)**
 
----
-
-## What It Does
-
-- **Adaptive Protection Engine (`src/lib/ape/`)**: Deducts essential household expenses and an optional weekly cash buffer first, then caps voluntary suggestions at a user-selected share of disposable surplus (`cap%`). Tight weeks with no surplus recommend **₹0** and recalculate the remaining eligible weeks before the due date.
-- **Deadline-Aware Planning & Benchmarks**: Excludes post-deadline weeks from due-date readiness, provides history-informed forecasts once 2+ weeks are recorded, and compares **Adaptive**, **Reactive Catch-Up**, and **Fixed** weekly saving strategies.
-- **Protection Recovery Lab**: Lets users stress-test real shocks (income drops, medical bills, vehicle repairs, missed work weeks, seasonal dips) and shows mathematically verified recovery options without touching essentials.
-- **Five Personas & Hindi Support**: Switch between Rahul (delivery), Asha (home entrepreneur), Imran (cab driver), Neha (freelancer), and Rajesh (shop owner), with English / हिन्दी (`EN` / `HI`) language toggling and `₹` (`en-IN`) formatting.
-- **Smart Nudge Centre & 2-Minute Demo Mode**: Simulated WhatsApp-style weekly nudges and a 5-step guided walkthrough that runs in an isolated sandbox without modifying saved account data.
-- **Insurer Intelligence View**: Reproducible 15-profile synthetic portfolio simulation with segment filters, macro shock testing, pilot impact modelling, and CSV report export.
+</div>
 
 ---
 
-## Tech Stack
-
-- **Frontend**: Next.js 15 (App Router), TypeScript, Tailwind CSS, Recharts, Motion
-- **Backend & Auth**: Next.js Route Handlers, Supabase PostgreSQL, Supabase Auth (Google OAuth + Email/Password)
-- **Testing & CI**: Vitest (`src/lib/ape/engine.test.ts`), ESLint, GitHub Actions (`.github/workflows/ci.yml`)
+> **Core Principle**
+> *"We change how the customer prepares for a premium — never the premium amount, due date, or insurance contract."*
 
 ---
 
-## Project Structure
+## Why Jeevan360?
 
-```text
-src/
-├── app/
-│   ├── page.tsx                  # Public landing page
-│   ├── workspace/page.tsx        # Customer & insurer workspace
-│   ├── login/page.tsx            # Google & email auth
-│   ├── auth/callback/route.ts    # OAuth callback handler
-│   └── api/                      # Cycles, records & simulation routes
-├── components/
-│   ├── brand/                    # Custom SVG logo & mark
-│   ├── landing/                  # Landing sections & intro
-│   ├── dashboard/                # Overview & readiness ring
-│   ├── planner/                  # Income tracker & benchmarks
-│   ├── recovery/                 # Shock & recovery lab
-│   ├── insurer/                  # Synthetic insurer dashboard
-│   ├── nudges/                   # Simulated WhatsApp nudge drawer
-│   └── judge/                    # 2-minute guided walkthrough
-├── lib/
-│   ├── ape/                      # Core Adaptive Protection Engine & tests
-│   ├── i18n/                     # English / Hindi copy
-│   ├── insurer/                  # Synthetic portfolio simulator
-│   └── supabase/                 # SSR/browser clients & mappers
-supabase/migrations/              # Schema, RLS lockdown & SQL RPCs
+Delivery partners, cab drivers, home-based entrepreneurs, freelancers, and small shop owners earn differently every week, while life insurance premiums follow fixed contractual due dates. Many households can afford a policy over a month, yet miss payments when a slow week or sudden expense hits right before the due date.
+
+| Conventional Approach | Jeevan360 Approach |
+| :--- | :--- |
+| Fixed auto-debits & late due-date reminders | Voluntary, affordability-aware weekly set-asides before the due date |
+| Rigid equal weekly/monthly targets | Proportional spread that pauses at **₹0** in tight weeks |
+| Servicing only *after* a missed payment | Early shortfall warnings & verified recovery paths weeks ahead |
+| Focus on payment collection | Focus on **household essentials first** and premium readiness |
+
+### Illustrative Example (Rahul — Delivery Partner, ₹600/mo Policy)
+
+| Week | Net Earnings | Essential Costs | 30% Safe Limit | Fixed Plan | Adaptive (APE) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Week 1** | ₹5,000 | ₹3,800 | ₹360 | ₹150 | **₹200** |
+| **Week 2** *(slow week)* | ₹2,500 | ₹2,400 | ₹30 | ₹30 | **₹30** |
+| **Week 3** *(peak week)* | ₹6,000 | ₹4,000 | ₹600 | ₹150 | **₹320** |
+| **Week 4** | ₹3,500 | ₹3,200 | ₹90 | ₹90 | **₹50** |
+| **Total at Due Date** | **₹17,000** | **₹13,400** | — | **₹420** *(₹180 gap)* | **₹600 (Ready)** |
+
+*Illustrative example only. Contributions are voluntary; ₹600 is a fictional premium, not a product quotation.*
+
+---
+
+## Core Modules
+
+| Module | Route | What You Can Try |
+| :--- | :--- | :--- |
+| **Landing Page** | [`/`](https://jeevan-360.vercel.app) | Custom geometric logo intro, animated income-to-reserve SVG, live interactive APE preview, and 5 persona entry cards |
+| **Customer Overview** | [`/workspace`](https://jeevan-360.vercel.app/workspace) | Animated Readiness Ring, explainable weekly recommendation, one-click Quick Record / Pause (`₹0`), and deterministic/history-informed outlook |
+| **Income & Plan** | `/workspace?tab=planner` | 4 preset scenarios, lockable assumptions after first record, editable weekly tracker, and 3-way comparison (**Adaptive** vs. **Catch-Up** vs. **Fixed**) |
+| **Protection Recovery Lab** | `/workspace?tab=recovery` | 6 real-world shocks (*40% income drop*, *₹1,500 medical bill*, *₹1,200 vehicle repair*, *₹0 missed week*, *seasonal dip*, *festival peak*) + custom sliders + Before-vs-After chart |
+| **Insurer Intelligence** | [`/workspace?tab=insurer`](https://jeevan-360.vercel.app/workspace?tab=insurer) | Reproducible 15-profile synthetic cohort engine, segment filters, macro shock slider, Concept Note §08 pilot impact modeller, and CSV export |
+| **2-Min Judge Keynote** | [`/workspace?judge=1`](https://jeevan-360.vercel.app/workspace?judge=1) | No-login 5-chapter interactive walkthrough running inside an isolated sandbox (never alters authenticated user data) |
+| **Bharat Mode & Nudges** | Built into `/workspace` | Instant **English / हिन्दी** switching, Indian `₹` (`en-IN`) formatting, simulated WhatsApp nudge previews, and mobile bottom navigation |
+| **Auth & Cloud Sync** | [`/login`](https://jeevan-360.vercel.app/login) | Google OAuth + Email/Password via Supabase Auth, plus frictionless Guest Demo Mode |
+
+---
+
+## Adaptive Protection Engine (`src/lib/ape/`)
+
+All engine math is pure, deterministic TypeScript shared between browser previews and server/database validation — zero black-box AI claims.
+
+1. **Essentials-First Weekly Capacity**
+   $$\text{capacity}_i = \left\lfloor \frac{\max(0,\ \text{income}_i - \text{essentials}_i - \text{buffer}) \times \text{cap}}{100} \right\rfloor$$
+2. **Deadline-Constrained Allocation**
+   - Unrecorded weeks after the policy `dueDate` contribute **₹0** toward projected readiness at the due date (handles overdue, same-day, and partial-week deadlines).
+   - Remaining goal is spread proportionally across eligible weeks' capacities and recalculates after every recorded week (including `₹0` pauses).
+3. **Verified Deficit-Aware Recovery Math**
+   - When a shortfall is projected, recovery recommendations account for existing weekly deficits, essentials, buffers, cap%, and eligible weeks — then recompute the modified plan to verify whether the gap actually closes. If not, it clearly explains why and recommends early authorised servicing.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Next.js 15 App Router"]
+        Landing["/ Landing Page"]
+        Login["/login Google & Email Auth"]
+        Workspace["/workspace Customer + Insurer Studio"]
+        APE_Client["Shared APE Engine (src/lib/ape)"]
+    end
+
+    subgraph Server["Next.js Route Handlers & Middleware"]
+        Middleware["src/middleware.ts (Session Refresh)"]
+        OAuth["/auth/callback (Open-Redirect Guard)"]
+        API["/api/cycles · /records · /simulate"]
+        APE_Server["Server-Side APE Validation"]
+    end
+
+    subgraph Supabase["Supabase PostgreSQL (Mumbai ap-south-1)"]
+        Auth["Supabase Auth (Google + Email)"]
+        RPC["SECURITY DEFINER Row-Locked RPCs"]
+        DB["PostgreSQL + SELECT-Only RLS"]
+    end
+
+    Landing --> Workspace
+    Login --> Auth
+    Auth --> OAuth
+    Workspace --> APE_Client
+    Workspace -->|Cloud Mode| API
+    API --> APE_Server
+    API --> RPC
+    RPC --> DB
+    Middleware --> Auth
 ```
+
+---
+
+## Database Security Model
+
+Migrations in [`supabase/migrations/`](./supabase/migrations):
+
+- **`0001_initial_schema.sql`** — Core tables (`profiles`, `protection_cycles`, `cycle_weeks`, `contribution_records`) with `CHECK` constraints and Row Level Security.
+- **`0002_v4_hardening.sql`** — Unique partial index preventing duplicate active cycles per user, assumption-lock trigger after first recorded week, and row-locked (`FOR UPDATE`) transactional RPCs.
+- **`0003_v4_1_rls_lockdown.sql`** — SELECT-only RLS policies on cycle/week/record tables for `authenticated` users; all mutations routed through `SECURITY DEFINER` RPCs (`create_active_cycle`, `update_cycle_assumptions_and_weeks`, `record_week_contribution`, `undo_last_contribution`) with explicit `auth.uid()` checks, fixed `search_path = public`, and `authenticated`-only grants.
 
 ---
 
 ## Running Locally
 
-### 1. Demo Mode (no keys required)
+### Demo Mode (no environment variables required)
 
 ```bash
 git clone https://github.com/Priyansh2006-pt/Jeevan360.git
@@ -67,32 +131,39 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) (or jump straight to [http://localhost:3000/workspace](http://localhost:3000/workspace)).
+Open [http://localhost:3000](http://localhost:3000) or [http://localhost:3000/workspace](http://localhost:3000/workspace).
 
-### 2. Cloud Sync & Google Sign-In (Supabase)
+### With Supabase Cloud Sync & Google OAuth
 
-1. Copy `.env.example` to `.env.local` and fill in your Supabase URL and publishable/anon key:
+1. Create `.env.local` from `.env.example` *(gitignored; never commit credentials)*:
    ```bash
    cp .env.example .env.local
    ```
-2. Run the SQL migrations in `supabase/migrations/` (`0001`, `0002`, `0003`) in order.
-   - Tables use SELECT-only RLS for authenticated users; all writes go through row-locked `SECURITY DEFINER` RPCs (`create_active_cycle`, `update_cycle_assumptions_and_weeks`, `record_week_contribution`, `undo_last_contribution`).
-3. In Google Cloud Console, create a Web OAuth Client with:
-   - Origin: `http://localhost:3000`
-   - Redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
-4. In Supabase Dashboard, enable the Google provider with your Client ID & Secret and add `http://localhost:3000/auth/callback` under **Authentication → URL Configuration → Redirect URLs**.
+   Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+2. Apply migrations `0001`, `0002`, and `0003` from `supabase/migrations/` in order.
+3. Configure Google Cloud Web OAuth Client (`https://<project-ref>.supabase.co/auth/v1/callback`) and enable Google in Supabase Auth Providers.
+4. Add your app URLs (`/auth/callback` and `/**`) under Supabase **Authentication → URL Configuration → Redirect URLs**.
 
-### 3. Checks
+### Quality Checks & CI
 
 ```bash
-npm run lint
-npx tsc --noEmit
-npm test
-npm run build
+npm run lint          # ESLint
+npx tsc --noEmit      # Strict TypeScript check
+npm test              # 13 Vitest unit, deadline, recovery & security tests
+npm run build         # Next.js 15 production build
 ```
+
+All four checks run automatically in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+
+---
+
+## Reference Documents
+
+- [`Jeevan360_Team_Concept_Note.pdf`](./Jeevan360_Team_Concept_Note.pdf) — Original SBI Life IdeationX 3.0 team concept note
+- [`Jeevan360_Prototype_V2.html`](./Jeevan360_Prototype_V2.html) — Standalone V2 prototype baseline
 
 ---
 
 ## Disclaimer
 
-Independent student prototype created for SBI Life IdeationX 3.0. Not an official SBI Life product or endorsement. All financial, policy, notification, and insurer portfolio data are simulated. No real payments, bank/UPI debits, auto-deductions, loans, or coverage guarantees are implemented.
+Independent student prototype built for **SBI Life IdeationX 3.0**. Not an official SBI Life Insurance product or endorsement. All financial figures, customer personas, insurer cohorts, and WhatsApp nudges are simulated. No real financial transactions, bank/UPI debits, automatic deductions, micro-loans, policy issuance, or guaranteed insurance coverage are implemented.
