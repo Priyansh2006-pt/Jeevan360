@@ -12,6 +12,7 @@ import { PlannerTab } from "@/components/planner/planner-tab";
 import { RecoveryLabTab } from "@/components/recovery/recovery-lab-tab";
 import { ActivityTab } from "@/components/activity/activity-tab";
 import { InsurerDashboardTab } from "@/components/insurer/insurer-dashboard-tab";
+import { ImpactLabTab } from "@/components/impact/impact-lab-tab";
 import { SmartNudgeDrawer } from "@/components/nudges/nudge-drawer";
 import { JudgeWalkthrough } from "@/components/judge/judge-walkthrough";
 import { PageTransition } from "@/components/motion/primitives";
@@ -24,6 +25,7 @@ const VALID_TABS: WorkspaceTab[] = [
   "recovery",
   "activity",
   "insurer",
+  "impact",
 ];
 
 function WorkspaceContent() {
@@ -59,6 +61,7 @@ function WorkspaceContent() {
         {activeTab === "recovery" && <RecoveryLabTab />}
         {activeTab === "activity" && <ActivityTab />}
         {activeTab === "insurer" && <InsurerDashboardTab />}
+        {activeTab === "impact" && <ImpactLabTab />}
       </PageTransition>
       <SmartNudgeDrawer />
       <JudgeWalkthrough />

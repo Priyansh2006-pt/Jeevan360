@@ -6,6 +6,7 @@ import {
   Bell,
   Building2,
   Cloud,
+  FlaskConical,
   Languages,
   Laptop,
   LayoutGrid,
@@ -105,6 +106,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       icon: Building2,
       section: "enterprise",
     },
+    {
+      id: "impact",
+      label: t.navImpact,
+      shortLabel: lang === "hi" ? "प्रभाव" : "Impact",
+      sublabel: t.navImpactSub,
+      icon: FlaskConical,
+      section: "enterprise",
+    },
   ];
 
   return (
@@ -171,6 +180,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="text-[#7EA596] font-mono font-semibold text-[10px] tracking-[0.16em] uppercase px-2.5 mb-2">
               Enterprise View
             </div>
+            <div className="grid gap-1">
             {navItems
               .filter((n) => n.section === "enterprise")
               .map(({ id, label, sublabel, icon: Icon }) => {
@@ -209,6 +219,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </button>
                 );
               })}
+            </div>
           </div>
         </div>
 
@@ -403,7 +414,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Dedicated Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#071914]/98 border-t border-white/10 px-2 pt-2 pb-safe grid grid-cols-5 gap-1"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#071914]/98 border-t border-white/10 px-1.5 pt-2 pb-safe grid grid-cols-6 gap-0.5"
       >
         {navItems.map(({ id, shortLabel, icon: Icon }) => {
           const selected = activeTab === id;
@@ -414,7 +425,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setActiveTab(id)}
               aria-current={selected ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition-colors cursor-pointer",
+                "flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-0.5 text-[9.5px] font-semibold transition-colors cursor-pointer",
                 selected ? "text-[#D6B975] bg-[#103D30]" : "text-[#90B3A5]"
               )}
             >

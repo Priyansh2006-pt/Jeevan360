@@ -67,6 +67,7 @@ Delivery partners, cab drivers, home-based entrepreneurs, freelancers, and small
 | **Income & Plan** | [`/workspace?tab=planner`](https://jeevan-360.vercel.app/workspace?tab=planner) | 4 preset scenarios, lockable assumptions after first record, editable weekly tracker, and 3-way comparison (**Adaptive** vs. **Catch-Up** vs. **Fixed**) |
 | **Protection Recovery Lab** | [`/workspace?tab=recovery`](https://jeevan-360.vercel.app/workspace?tab=recovery) | 6 real-world shocks (*40% income drop*, *₹1,500 medical bill*, *₹1,200 vehicle repair*, *₹0 missed week*, *seasonal dip*, *festival peak*) + custom sliders + Before-vs-After chart |
 | **Insurer Intelligence** | [`/workspace?tab=insurer`](https://jeevan-360.vercel.app/workspace?tab=insurer) | Reproducible 15-profile synthetic cohort engine, segment filters, macro shock slider, Concept Note §08 pilot impact modeller, and CSV export |
+| **Protection Impact Lab** | [`/workspace?tab=impact`](https://jeevan-360.vercel.app/workspace?tab=impact) | Seeded synthetic benchmark engine (up to 10,000 policyholders in a Web Worker) comparing 4 causal strategies, multi-seed sensitivity, conservative insurer impact calculator, proposed RCT pilot design, and CSV/Markdown report exports |
 | **2-Min Judge Keynote** | [`/workspace?judge=1`](https://jeevan-360.vercel.app/workspace?judge=1) | No-login 5-chapter interactive walkthrough running inside an isolated sandbox (never alters authenticated user data) |
 | **Bharat Mode & Nudges** | Built into `/workspace` | Instant **English / हिन्दी** switching, Indian `₹` (`en-IN`) formatting, simulated WhatsApp nudge previews, and mobile bottom navigation |
 | **Auth & Cloud Sync** | [`/login`](https://jeevan-360.vercel.app/login) | Google OAuth + Email/Password via Supabase Auth, plus frictionless Guest Demo Mode |
@@ -163,7 +164,7 @@ Open [http://localhost:3000](http://localhost:3000) or [http://localhost:3000/wo
 ```bash
 npm run lint          # ESLint
 npx tsc --noEmit      # Strict TypeScript check
-npm test              # 13 Vitest unit, deadline, recovery & security tests
+npm test              # 18 Vitest unit, deadline, recovery, PIE & security tests
 npm run build         # Next.js 15 production build
 ```
 

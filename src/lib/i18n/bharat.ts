@@ -12,6 +12,8 @@ export interface BharatCopy {
   navActivitySub: string;
   navInsurer: string;
   navInsurerSub: string;
+  navImpact: string;
+  navImpactSub: string;
   greetingPrefix: string;
   heroSub: string;
   upcomingPremium: string;
@@ -45,6 +47,8 @@ export const BHARAT_COPY: Record<BharatLang, BharatCopy> = {
     navActivitySub: "Ledger, undo & CSV",
     navInsurer: "Insurer Intel",
     navInsurerSub: "Synthetic portfolio",
+    navImpact: "Impact Lab",
+    navImpactSub: "10k synthetic engine",
     greetingPrefix: "Good to see you,",
     heroSub:
       "Save proportionally when earnings are strong. Pause safely at ₹0 when weeks are tight. Essentials always come first.",
@@ -79,6 +83,8 @@ export const BHARAT_COPY: Record<BharatLang, BharatCopy> = {
     navActivitySub: "इतिहास, अनडू और CSV",
     navInsurer: "बीमा डैशबोर्ड",
     navInsurerSub: "सिंथेटिक पोर्टफोलियो",
+    navImpact: "प्रभाव लैब",
+    navImpactSub: "10k सिंथेटिक इंजन",
     greetingPrefix: "नमस्ते,",
     heroSub:
       "अच्छी कमाई वाले हफ्तों में थोड़ा अधिक बचाएं। कठिन हफ्तों में बिना दबाव ₹0 पर रोकें। घर के जरूरी खर्च हमेशा पहले।",
