@@ -21,6 +21,7 @@ import type {
   ApeComputation,
   CycleState,
   PersonaKey,
+  ProtectionPreference,
   ScenarioKey,
   ShockConfig,
 } from "@/lib/ape/types";
@@ -30,6 +31,7 @@ import type { BharatLang } from "@/lib/i18n/bharat";
 
 const DEMO_STORAGE_KEY = "jeevan360-v4-demo-cycle";
 const LANG_STORAGE_KEY = "jeevan360-v4-lang";
+const PREF_STORAGE_KEY = "jeevan360-v4-protection-pref";
 
 export type WorkspaceTab =
   | "dashboard"
@@ -67,6 +69,8 @@ interface WorkspaceContextValue {
   canRestorePreShock: boolean;
   restorePreShockRows: () => Promise<void>;
   // Cycle & persona mutations
+  protectionPreference: ProtectionPreference;
+  setProtectionPreference: (pref: ProtectionPreference) => void;
   selectPersona: (personaKey: Exclude<PersonaKey, "custom">) => Promise<void>;
   selectScenario: (scenario: Exclude<ScenarioKey, "custom">) => Promise<void>;
   updateAssumption: (
@@ -164,6 +168,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("dashboard");
   const [lang, setLangState] = useState<BharatLang>("en");
+  const [protectionPreference, setProtectionPreferenceState] =
+    useState<ProtectionPreference>("balanced");
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [judgeModeOpen, setJudgeModeOpenState] = useState(false);
   const [activeShock, setActiveShock] = useState<ShockConfig | null>(null);
@@ -219,6 +225,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const setProtectionPreference = useCallback((pref: ProtectionPreference) => {
+    setProtectionPreferenceState(pref);
+    setCycle((prev) => ({ ...prev, protectionPreference: pref }));
+    try {
+      window.localStorage.setItem(PREF_STORAGE_KEY, pref);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const refreshCloudCycle = useCallback(async () => {
     setSyncStatus("syncing");
     setSyncError(null);
@@ -246,6 +262,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const savedLang = window.localStorage.getItem(LANG_STORAGE_KEY);
       if (savedLang === "en" || savedLang === "hi") {
         setLangState(savedLang);
+      }
+      const savedPref = window.localStorage.getItem(PREF_STORAGE_KEY);
+      if (
+        savedPref === "liquidity_first" ||
+        savedPref === "balanced" ||
+        savedPref === "premium_priority"
+      ) {
+        setProtectionPreferenceState(savedPref);
       }
     } catch {
       // ignore
@@ -289,13 +313,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshCloudCycle]);
 
-  const plan = useMemo(() => computeAdaptivePlan(cycle), [cycle]);
+  const effectiveCycle = useMemo<CycleState>(
+    () => ({
+      ...cycle,
+      protectionPreference,
+    }),
+    [cycle, protectionPreference]
+  );
+
+  const plan = useMemo(
+    () => computeAdaptivePlan(effectiveCycle),
+    [effectiveCycle]
+  );
 
   const shockedPlan = useMemo(() => {
     if (!activeShock) return null;
-    const simulatedCycle = applyShockSimulation(cycle, activeShock);
+    const simulatedCycle = applyShockSimulation(effectiveCycle, activeShock);
     return computeAdaptivePlan(simulatedCycle);
-  }, [cycle, activeShock]);
+  }, [effectiveCycle, activeShock]);
 
   /**
    * Serialized cloud PATCH queue with monotonic sequence guard so overlapping
@@ -640,12 +675,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   return (
     <WorkspaceContext.Provider
       value={{
-        cycle,
+        cycle: effectiveCycle,
         plan,
         activeTab,
         setActiveTab,
         lang,
         setLang,
+        protectionPreference,
+        setProtectionPreference,
         nudgeOpen,
         setNudgeOpen,
         judgeModeOpen,
