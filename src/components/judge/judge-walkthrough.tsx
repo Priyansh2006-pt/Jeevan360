@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   useWorkspace,
+  useWorkspaceUi,
   type WorkspaceTab,
 } from "@/components/workspace/workspace-context";
 import { SHOCK_PRESETS } from "@/lib/ape/scenarios";
@@ -86,13 +87,8 @@ const JUDGE_STEPS: JudgeStep[] = [
 ];
 
 export function JudgeWalkthrough() {
-  const {
-    judgeModeOpen,
-    setJudgeModeOpen,
-    setActiveTab,
-    selectPersona,
-    setActiveShock,
-  } = useWorkspace();
+  const { judgeModeOpen, setJudgeModeOpen, setActiveTab } = useWorkspaceUi();
+  const { selectPersona, setActiveShock } = useWorkspace();
   const [stepIdx, setStepIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
 

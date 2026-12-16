@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -21,12 +21,16 @@ interface WeeklyPlanChartProps {
 export const WeeklyPlanChart = React.memo(function WeeklyPlanChart({
   weeks,
 }: WeeklyPlanChartProps) {
-  const data = weeks.map((w) => ({
-    name: `Week ${w.week}`,
-    contribution: w.adaptiveContribution,
-    capacity: w.capacity,
-    recorded: w.status === "recorded",
-  }));
+  const data = useMemo(
+    () =>
+      weeks.map((w) => ({
+        name: `Week ${w.week}`,
+        contribution: w.adaptiveContribution,
+        capacity: w.capacity,
+        recorded: w.status === "recorded",
+      })),
+    [weeks]
+  );
 
   return (
     <div className="w-full h-[230px]">
