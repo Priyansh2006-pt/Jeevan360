@@ -49,9 +49,7 @@ interface AuthProfile {
   roleLabel: string;
 }
 
-interface WorkspaceContextValue {
-  cycle: CycleState;
-  plan: ApeComputation;
+export interface WorkspaceUiContextValue {
   activeTab: WorkspaceTab;
   setActiveTab: (tab: WorkspaceTab) => void;
   lang: BharatLang;
@@ -59,6 +57,18 @@ interface WorkspaceContextValue {
   nudgeOpen: boolean;
   setNudgeOpen: (open: boolean) => void;
   judgeModeOpen: boolean;
+  setJudgeModeOpen: (open: boolean) => void;
+  isSandboxActive: boolean;
+}
+
+interface WorkspaceContextValue {
+  cycle: CycleState;
+  plan: ApeComputation;
+  activeTab: WorkspaceTab;
+  setActiveTab: (tab: WorkspaceTab) => void;
+  lang: BharatLang;
+  setLang: (lang: BharatLang) => void;
+  setNudgeOpen: (open: boolean) => void;
   setJudgeModeOpen: (open: boolean) => void;
   isSandboxActive: boolean;
   // Shock preview (non-destructive)
@@ -94,6 +104,7 @@ interface WorkspaceContextValue {
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+const WorkspaceUiContext = createContext<WorkspaceUiContextValue | null>(null);
 
 function loadValidatedDemoCycle(): CycleState {
   if (typeof window === "undefined") return createCycleFromPersona("rahul");
@@ -672,49 +683,116 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setCycle(loadValidatedDemoCycle());
   }, []);
 
-  return (
-    <WorkspaceContext.Provider
-      value={{
-        cycle: effectiveCycle,
-        plan,
-        activeTab,
-        setActiveTab,
-        lang,
-        setLang,
-        protectionPreference,
-        setProtectionPreference,
-        nudgeOpen,
-        setNudgeOpen,
-        judgeModeOpen,
-        setJudgeModeOpen,
-        isSandboxActive,
-        activeShock,
-        shockedPlan,
-        setActiveShock,
-        applyActiveShockToCycle,
-        canRestorePreShock: preShockRows !== null,
-        restorePreShockRows,
-        selectPersona,
-        selectScenario,
-        updateAssumption,
-        updateWeekRow,
-        recordWeek,
-        undoLastWeek,
-        resetDemo,
-        mode,
-        syncStatus,
-        syncError,
-        isRecording,
-        retryCloudSync: refreshCloudCycle,
-        supabaseEnabled,
-        user,
-        isLoading,
-        signOut,
-      }}
-    >
-      {children}
-    </WorkspaceContext.Provider>
+  const uiValue = useMemo<WorkspaceUiContextValue>(
+    () => ({
+      activeTab,
+      setActiveTab,
+      lang,
+      setLang,
+      nudgeOpen,
+      setNudgeOpen,
+      judgeModeOpen,
+      setJudgeModeOpen,
+      isSandboxActive,
+    }),
+    [
+      activeTab,
+      lang,
+      setLang,
+      nudgeOpen,
+      judgeModeOpen,
+      setJudgeModeOpen,
+      isSandboxActive,
+    ]
   );
+
+  // Memoized financial/data context — intentionally excludes nudgeOpen & judgeModeOpen
+  // so opening drawers never re-renders financial charts or tabs.
+  const dataValue = useMemo<WorkspaceContextValue>(
+    () => ({
+      cycle: effectiveCycle,
+      plan,
+      activeTab,
+      setActiveTab,
+      lang,
+      setLang,
+      setNudgeOpen,
+      setJudgeModeOpen,
+      isSandboxActive,
+      protectionPreference,
+      setProtectionPreference,
+      activeShock,
+      shockedPlan,
+      setActiveShock,
+      applyActiveShockToCycle,
+      canRestorePreShock: preShockRows !== null,
+      restorePreShockRows,
+      selectPersona,
+      selectScenario,
+      updateAssumption,
+      updateWeekRow,
+      recordWeek,
+      undoLastWeek,
+      resetDemo,
+      mode,
+      syncStatus,
+      syncError,
+      isRecording,
+      retryCloudSync: refreshCloudCycle,
+      supabaseEnabled,
+      user,
+      isLoading,
+      signOut,
+    }),
+    [
+      effectiveCycle,
+      plan,
+      activeTab,
+      lang,
+      setLang,
+      setJudgeModeOpen,
+      isSandboxActive,
+      protectionPreference,
+      setProtectionPreference,
+      activeShock,
+      shockedPlan,
+      applyActiveShockToCycle,
+      preShockRows,
+      restorePreShockRows,
+      selectPersona,
+      selectScenario,
+      updateAssumption,
+      updateWeekRow,
+      recordWeek,
+      undoLastWeek,
+      resetDemo,
+      mode,
+      syncStatus,
+      syncError,
+      isRecording,
+      refreshCloudCycle,
+      supabaseEnabled,
+      user,
+      isLoading,
+      signOut,
+    ]
+  );
+
+  return (
+    <WorkspaceUiContext.Provider value={uiValue}>
+      <WorkspaceContext.Provider value={dataValue}>
+        {children}
+      </WorkspaceContext.Provider>
+    </WorkspaceUiContext.Provider>
+  );
+}
+
+export function useWorkspaceUi() {
+  const ctx = useContext(WorkspaceUiContext);
+  if (!ctx) {
+    throw new Error("useWorkspaceUi must be used inside WorkspaceProvider");
+  }
+  return ctx;
 }
 
 export function useWorkspace() {

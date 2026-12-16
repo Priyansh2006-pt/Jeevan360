@@ -10,21 +10,17 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useWorkspace } from "@/components/workspace/workspace-context";
+import {
+  useWorkspace,
+  useWorkspaceUi,
+} from "@/components/workspace/workspace-context";
 import { BHARAT_COPY } from "@/lib/i18n/bharat";
 import { PERSONA_PROFILES } from "@/lib/ape/personas";
 import { formatInr, formatShortDate } from "@/lib/format";
 
 export function SmartNudgeDrawer() {
-  const {
-    nudgeOpen,
-    setNudgeOpen,
-    cycle,
-    plan,
-    lang,
-    activeShock,
-    setActiveTab,
-  } = useWorkspace();
+  const { nudgeOpen, setNudgeOpen, lang, setActiveTab } = useWorkspaceUi();
+  const { cycle, plan, activeShock } = useWorkspace();
 
   if (!nudgeOpen) return null;
 

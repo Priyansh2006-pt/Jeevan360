@@ -1,13 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import {
-  AnimatePresence,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-} from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Jeevan360Mark } from "@/components/brand/jeevan360-logo";
 import { cn } from "@/lib/utils";
 
@@ -23,10 +17,10 @@ export function StaggeredReveal({
   const reduced = useReducedMotion();
   return (
     <motion.div
-      initial={reduced ? false : { opacity: 0, y: 16 }}
+      initial={reduced ? false : { opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.45, delay, ease: [0.22, 1, 0.36, 1] }}
+      viewport={{ once: true, amount: "some" }}
+      transition={{ duration: 0.32, delay, ease: [0.22, 1, 0.36, 1] }}
       className={className}
     >
       {children}
@@ -34,6 +28,11 @@ export function StaggeredReveal({
   );
 }
 
+/**
+ * Zero-re-render AnimatedNumber: updates textContent directly on the DOM node
+ * via requestAnimationFrame instead of calling React setState every frame.
+ * Pauses cleanly when tab is hidden and snaps immediately under reduced motion.
+ */
 export function AnimatedNumber({
   value,
   format = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`,
@@ -44,39 +43,53 @@ export function AnimatedNumber({
   className?: string;
 }) {
   const reduced = useReducedMotion();
-  const [display, setDisplay] = useState(value);
+  const spanRef = useRef<HTMLSpanElement | null>(null);
   const prevRef = useRef(value);
+  const formatRef = useRef(format);
+  formatRef.current = format;
 
   useEffect(() => {
-    if (reduced) {
-      setDisplay(value);
+    const el = spanRef.current;
+    if (!el) return;
+
+    const start = prevRef.current;
+    const diff = value - start;
+    if (reduced || diff === 0 || (typeof document !== "undefined" && document.hidden)) {
+      el.textContent = formatRef.current(value);
       prevRef.current = value;
       return;
     }
-    const start = prevRef.current;
-    const diff = value - start;
-    if (diff === 0) return;
 
-    const duration = 360;
+    const duration = 260;
     const startTime = performance.now();
     let raf = 0;
 
     const step = (now: number) => {
+      if (document.hidden) {
+        el.textContent = formatRef.current(value);
+        prevRef.current = value;
+        return;
+      }
       const progress = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(start + diff * eased);
+      el.textContent = formatRef.current(start + diff * eased);
       if (progress < 1) {
         raf = requestAnimationFrame(step);
       } else {
-        setDisplay(value);
+        el.textContent = formatRef.current(value);
         prevRef.current = value;
       }
     };
+
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [value, reduced]);
 
-  return <span className={cn("tabular-nums", className)}>{format(display)}</span>;
+  return (
+    <span ref={spanRef} className={cn("tabular-nums", className)}>
+      {format(value)}
+    </span>
+  );
 }
 
 export function PageTransition({
@@ -88,17 +101,10 @@ export function PageTransition({
   transitionKey: string;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
   return (
-    <motion.div
-      key={transitionKey}
-      initial={reduced ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-      className={className}
-    >
+    <div key={transitionKey} className={className}>
       {children}
-    </motion.div>
+    </div>
   );
 }
 
@@ -115,7 +121,7 @@ export function BrandReveal({
       <motion.div
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.45, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ delay: 0.35, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         className="text-center"
       >
         <span className="font-display text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#F5F2E9]">
@@ -126,6 +132,10 @@ export function BrandReveal({
   );
 }
 
+/**
+ * GPU-composited progress bar using transform: scaleX(...) instead of width
+ * animation so updates trigger zero layout recalculations.
+ */
 export function AnimatedProgress({
   valuePct,
   secondaryPct = 0,
@@ -141,26 +151,29 @@ export function AnimatedProgress({
   trackColor?: string;
   className?: string;
 }) {
-  const v = Math.min(100, Math.max(0, valuePct));
-  const s = Math.min(100, Math.max(v, secondaryPct));
+  const v = Math.min(100, Math.max(0, valuePct)) / 100;
+  const s = Math.min(100, Math.max(valuePct, secondaryPct)) / 100;
   return (
     <div
-      className={cn("relative h-2.5 w-full overflow-hidden rounded-full", className)}
+      className={cn(
+        "relative h-2.5 w-full overflow-hidden rounded-full",
+        className
+      )}
       style={{ backgroundColor: trackColor }}
     >
-      <motion.div
-        className="absolute inset-y-0 left-0 rounded-full origin-left"
-        style={{ backgroundColor: secondaryColor }}
-        initial={false}
-        animate={{ width: `${s}%` }}
-        transition={{ type: "spring", stiffness: 220, damping: 28 }}
+      <div
+        className="absolute inset-0 rounded-full origin-left transition-transform duration-300 ease-out"
+        style={{
+          backgroundColor: secondaryColor,
+          transform: `scaleX(${s})`,
+        }}
       />
-      <motion.div
-        className="absolute inset-y-0 left-0 rounded-full origin-left"
-        style={{ backgroundColor: barColor }}
-        initial={false}
-        animate={{ width: `${v}%` }}
-        transition={{ type: "spring", stiffness: 220, damping: 28 }}
+      <div
+        className="absolute inset-0 rounded-full origin-left transition-transform duration-300 ease-out"
+        style={{
+          backgroundColor: barColor,
+          transform: `scaleX(${v})`,
+        }}
       />
     </div>
   );
@@ -176,7 +189,7 @@ export function InteractiveSpotlight({
   return (
     <div
       className={cn(
-        "relative transition-transform duration-200 will-change-transform hover:-translate-y-0.5",
+        "relative transition-transform duration-200 hover:-translate-y-0.5",
         className
       )}
     >
@@ -216,7 +229,7 @@ export function SmoothAccordion({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden"
           >
             <div className="pb-4 text-xs text-[var(--muted)] leading-relaxed">
@@ -248,19 +261,12 @@ export function AnimatedChartTransition({
   children: React.ReactNode;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
-  return (
-    <motion.div
-      initial={reduced ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.35 }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
 }
 
+/**
+ * Lightweight tactile button without per-mousemove spring layout reads.
+ */
 export function MagneticButton({
   children,
   className,
@@ -274,38 +280,17 @@ export function MagneticButton({
   type?: "button" | "submit" | "reset";
   disabled?: boolean;
 }) {
-  const reduced = useReducedMotion();
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const springX = useSpring(x, { stiffness: 320, damping: 22 });
-  const springY = useSpring(y, { stiffness: 320, damping: 22 });
-
-  function handleMove(e: React.MouseEvent<HTMLButtonElement>) {
-    if (reduced || disabled) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const dx = (e.clientX - (rect.left + rect.width / 2)) * 0.12;
-    const dy = (e.clientY - (rect.top + rect.height / 2)) * 0.12;
-    x.set(Math.max(-6, Math.min(6, dx)));
-    y.set(Math.max(-4, Math.min(4, dy)));
-  }
-
-  function handleLeave() {
-    x.set(0);
-    y.set(0);
-  }
-
   return (
-    <motion.button
+    <button
       type={type}
       disabled={disabled}
       onClick={onClick}
-      onMouseMove={handleMove}
-      onMouseLeave={handleLeave}
-      style={reduced ? undefined : { x: springX, y: springY }}
-      whileTap={reduced ? undefined : { scale: 0.98 }}
-      className={cn("cursor-pointer", className)}
+      className={cn(
+        "cursor-pointer transition-transform duration-150 active:scale-[0.98] disabled:active:scale-100",
+        className
+      )}
     >
       {children}
-    </motion.button>
+    </button>
   );
 }
