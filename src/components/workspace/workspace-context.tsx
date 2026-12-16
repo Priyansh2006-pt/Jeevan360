@@ -81,8 +81,13 @@ interface WorkspaceContextValue {
   // Cycle & persona mutations
   protectionPreference: ProtectionPreference;
   setProtectionPreference: (pref: ProtectionPreference) => void;
-  selectPersona: (personaKey: Exclude<PersonaKey, "custom">) => Promise<void>;
-  selectScenario: (scenario: Exclude<ScenarioKey, "custom">) => Promise<void>;
+  isPersonaPreview: boolean;
+  previewKind: "persona" | "scenario" | null;
+  isApplyingPreview: boolean;
+  selectPersona: (personaKey: Exclude<PersonaKey, "custom">) => void;
+  selectScenario: (scenario: Exclude<ScenarioKey, "custom">) => void;
+  returnToMyWorkspace: () => void;
+  applyPreviewToMyWorkspace: () => Promise<{ ok: boolean; message: string }>;
   updateAssumption: (
     field: "premium" | "opening" | "cap" | "buffer" | "dueDate",
     value: number | string
@@ -177,6 +182,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [cycle, setCycle] = useState<CycleState>(() =>
     createCycleFromPersona("rahul")
   );
+  // Isolated local preview cycle for authenticated cloud users exploring personas/scenarios
+  const [previewCycle, setPreviewCycle] = useState<CycleState | null>(null);
+  const [previewKind, setPreviewKind] = useState<"persona" | "scenario" | null>(
+    null
+  );
+  const [isApplyingPreview, setIsApplyingPreview] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("dashboard");
   const [lang, setLangState] = useState<BharatLang>("en");
   const [protectionPreference, setProtectionPreferenceState] =
@@ -196,35 +207,47 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   // Concurrency & isolation refs
   const mutationSeqRef = useRef(0);
+  const applyPreviewSeqRef = useRef(0);
+  const isApplyingPreviewRef = useRef(false);
   const patchQueueRef = useRef<Promise<void>>(Promise.resolve());
   const isRecordingRef = useRef(false);
   const sandboxSnapshotRef = useRef<{
     cycle: CycleState;
+    previewCycle: CycleState | null;
+    previewKind: "persona" | "scenario" | null;
     shock: ShockConfig | null;
   } | null>(null);
 
   const supabaseEnabled = isSupabaseConfigured();
   const isSandboxActive = judgeModeOpen;
+  const isPersonaPreview =
+    mode === "cloud" && previewCycle !== null && !isSandboxActive;
 
   const setJudgeModeOpen = useCallback(
     (open: boolean) => {
       if (open && !judgeModeOpen) {
-        // Snapshot real user/demo state so Judge Mode runs in an isolated sandbox
+        // Snapshot real user/demo & preview state so Judge Mode runs in an isolated sandbox
         sandboxSnapshotRef.current = {
           cycle,
+          previewCycle,
+          previewKind,
           shock: activeShock,
         };
+        setPreviewCycle(null);
+        setPreviewKind(null);
         setJudgeModeOpenState(true);
       } else if (!open && judgeModeOpen) {
         if (sandboxSnapshotRef.current) {
           setCycle(sandboxSnapshotRef.current.cycle);
+          setPreviewCycle(sandboxSnapshotRef.current.previewCycle);
+          setPreviewKind(sandboxSnapshotRef.current.previewKind);
           setActiveShock(sandboxSnapshotRef.current.shock);
           sandboxSnapshotRef.current = null;
         }
         setJudgeModeOpenState(false);
       }
     },
-    [judgeModeOpen, cycle, activeShock]
+    [judgeModeOpen, cycle, previewCycle, previewKind, activeShock]
   );
 
   const setLang = useCallback((nextLang: BharatLang) => {
@@ -324,12 +347,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshCloudCycle]);
 
+  const activeCycleSource = previewCycle ?? cycle;
+
   const effectiveCycle = useMemo<CycleState>(
     () => ({
-      ...cycle,
+      ...activeCycleSource,
       protectionPreference,
     }),
-    [cycle, protectionPreference]
+    [activeCycleSource, protectionPreference]
   );
 
   const plan = useMemo(
@@ -384,96 +409,169 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [refreshCloudCycle]
   );
 
+  /**
+   * Instant client-side persona switching (0 network requests, 0 DB writes).
+   * Authenticated users explore personas in an isolated preview without
+   * mutating or deactivating their saved cloud cycle.
+   */
   const selectPersona = useCallback(
-    async (personaKey: Exclude<PersonaKey, "custom">) => {
+    (personaKey: Exclude<PersonaKey, "custom">) => {
+      const current = previewCycle ?? cycle;
+      const alreadyViewingSamePersona =
+        current.personaKey === personaKey &&
+        current.records.length === 0 &&
+        activeShock === null &&
+        (mode !== "cloud" || isSandboxActive || previewCycle !== null);
+
+      if (alreadyViewingSamePersona) {
+        return;
+      }
+
       setActiveShock(null);
       setPreShockRows(null);
+      const next = createCycleFromPersona(personaKey);
+
       if (isSandboxActive) {
-        setCycle(createCycleFromPersona(personaKey));
+        setCycle(next);
         return;
       }
       if (mode === "cloud") {
-        setSyncStatus("syncing");
-        setSyncError(null);
-        try {
-          const res = await fetch("/api/cycles", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ personaKey }),
-          });
-          if (!res.ok) throw new Error("Failed to switch cloud persona.");
-          const json = (await res.json()) as { cycle: CycleState };
-          setCycle(json.cycle);
-          setSyncStatus("saved");
-          return;
-        } catch (e) {
-          setSyncStatus("error");
-          setSyncError(
-            e instanceof Error ? e.message : "Failed to switch persona."
-          );
-          return;
-        }
+        setPreviewCycle(next);
+        setPreviewKind("persona");
+        return;
       }
-      const next = createCycleFromPersona(personaKey);
       setCycle(next);
       saveDemoCycle(next);
     },
-    [mode, isSandboxActive]
+    [cycle, previewCycle, activeShock, mode, isSandboxActive]
   );
 
+  /**
+   * Instant client-side scenario preset switching (0 network requests, 0 DB writes).
+   * Preserves authenticated users' saved cloud cycle in an isolated preview.
+   */
   const selectScenario = useCallback(
-    async (scenario: Exclude<ScenarioKey, "custom">) => {
+    (scenario: Exclude<ScenarioKey, "custom">) => {
+      const current = previewCycle ?? cycle;
+      const alreadyViewingSameScenario =
+        current.scenario === scenario &&
+        current.records.length === 0 &&
+        activeShock === null &&
+        (mode !== "cloud" || isSandboxActive || previewCycle !== null);
+
+      if (alreadyViewingSameScenario) {
+        return;
+      }
+
       setActiveShock(null);
       setPreShockRows(null);
+      const next = createFreshCycle(scenario, current.personaKey);
+
       if (isSandboxActive) {
-        setCycle(createFreshCycle(scenario, cycle.personaKey));
+        setCycle(next);
         return;
       }
       if (mode === "cloud") {
-        setSyncStatus("syncing");
-        setSyncError(null);
-        try {
-          const res = await fetch("/api/cycles", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ scenario }),
-          });
-          if (!res.ok) throw new Error("Failed to switch cloud scenario.");
-          const json = (await res.json()) as { cycle: CycleState };
-          setCycle(json.cycle);
-          setSyncStatus("saved");
-          return;
-        } catch (e) {
-          setSyncStatus("error");
-          setSyncError(
-            e instanceof Error ? e.message : "Failed to switch scenario."
-          );
-          return;
-        }
+        setPreviewCycle(next);
+        setPreviewKind("scenario");
+        return;
       }
-      const next = createFreshCycle(scenario, cycle.personaKey);
       setCycle(next);
       saveDemoCycle(next);
     },
-    [mode, isSandboxActive, cycle.personaKey]
+    [cycle, previewCycle, activeShock, mode, isSandboxActive]
   );
+
+  const returnToMyWorkspace = useCallback(() => {
+    setPreviewCycle(null);
+    setPreviewKind(null);
+    setActiveShock(null);
+    setPreShockRows(null);
+  }, []);
+
+  /**
+   * Explicitly applies the currently previewed persona or scenario template
+   * to the authenticated user's saved cloud workspace (requires UI confirmation).
+   */
+  const applyPreviewToMyWorkspace = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    if (mode !== "cloud" || !previewCycle || isApplyingPreviewRef.current) {
+      return { ok: false, message: "No cloud preview active to apply." };
+    }
+
+    const seq = ++applyPreviewSeqRef.current;
+    isApplyingPreviewRef.current = true;
+    setIsApplyingPreview(true);
+    setSyncStatus("syncing");
+    setSyncError(null);
+
+    try {
+      const payload =
+        previewKind === "scenario"
+          ? { scenario: previewCycle.scenario }
+          : { personaKey: previewCycle.personaKey };
+
+      const res = await fetch("/api/cycles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to apply template to cloud workspace.");
+      }
+
+      if (seq === applyPreviewSeqRef.current) {
+        setCycle(json.cycle as CycleState);
+        setPreviewCycle(null);
+        setPreviewKind(null);
+        setActiveShock(null);
+        setPreShockRows(null);
+        setSyncStatus("saved");
+      }
+      return {
+        ok: true,
+        message: "Template applied to your saved cloud workspace.",
+      };
+    } catch (e) {
+      const msg =
+        e instanceof Error ? e.message : "Failed to apply template to cloud.";
+      if (seq === applyPreviewSeqRef.current) {
+        setSyncStatus("error");
+        setSyncError(msg);
+      }
+      return { ok: false, message: msg };
+    } finally {
+      isApplyingPreviewRef.current = false;
+      setIsApplyingPreview(false);
+    }
+  }, [mode, previewCycle, previewKind]);
 
   const updateAssumption = useCallback(
     (
       field: "premium" | "opening" | "cap" | "buffer" | "dueDate",
       value: number | string
     ) => {
-      setCycle((prev) => {
+      const applyUpdate = (prev: CycleState): CycleState => {
         if (prev.records.length > 0 && field !== "dueDate") return prev;
-        let next: CycleState;
         if (field === "dueDate") {
-          next = { ...prev, dueDate: String(value) };
-        } else {
-          const min = field === "premium" ? 1 : 0;
-          const max = field === "cap" ? 100 : 1_000_000;
-          next = { ...prev, [field]: clampInt(value, min, max) };
+          return { ...prev, dueDate: String(value) };
         }
+        const min = field === "premium" ? 1 : 0;
+        const max = field === "cap" ? 100 : 1_000_000;
+        return { ...prev, [field]: clampInt(value, min, max) };
+      };
 
+      if (isPersonaPreview) {
+        setPreviewCycle((prev) => (prev ? applyUpdate(prev) : prev));
+        return;
+      }
+
+      setCycle((prev) => {
+        const next = applyUpdate(prev);
+        if (next === prev) return prev;
         if (isSandboxActive) {
           return next;
         }
@@ -485,12 +583,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
     },
-    [mode, isSandboxActive, enqueueCloudPatch]
+    [mode, isSandboxActive, isPersonaPreview, enqueueCloudPatch]
   );
 
   const updateWeekRow = useCallback(
     (weekIndex: number, col: 0 | 1, value: number) => {
-      setCycle((prev) => {
+      const applyRowUpdate = (prev: CycleState): CycleState => {
         if (weekIndex < prev.records.length) return prev;
         const rows = prev.rows.map((r, i) =>
           i === weekIndex
@@ -500,51 +598,91 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               ] as [number, number])
             : r
         );
-        const next: CycleState = { ...prev, rows };
+        return { ...prev, rows };
+      };
+
+      if (isPersonaPreview) {
+        setPreviewCycle((prev) => (prev ? applyRowUpdate(prev) : prev));
+        return;
+      }
+
+      setCycle((prev) => {
+        const next = applyRowUpdate(prev);
+        if (next === prev) return prev;
         if (isSandboxActive) {
           return next;
         }
         if (mode === "demo") {
           saveDemoCycle(next);
         } else if (prev.id) {
-          void enqueueCloudPatch(prev.id, { rows });
+          void enqueueCloudPatch(prev.id, { rows: next.rows });
         }
         return next;
       });
     },
-    [mode, isSandboxActive, enqueueCloudPatch]
+    [mode, isSandboxActive, isPersonaPreview, enqueueCloudPatch]
   );
 
   const applyActiveShockToCycle = useCallback(async () => {
     if (!activeShock) return;
-    setPreShockRows((prev) => prev ?? cycle.rows.map(([i, c]) => [i, c]));
-    const next = applyShockSimulation(cycle, activeShock);
-    setCycle(next);
+    const source = previewCycle ?? cycle;
+    setPreShockRows((prev) => prev ?? source.rows.map(([i, c]) => [i, c]));
+    const next = applyShockSimulation(source, activeShock);
     setActiveShock(null);
+
+    if (isPersonaPreview) {
+      setPreviewCycle(next);
+      return;
+    }
+
+    setCycle(next);
     if (isSandboxActive) return;
     if (mode === "demo") {
       saveDemoCycle(next);
     } else if (cycle.id) {
       await enqueueCloudPatch(cycle.id, { rows: next.rows });
     }
-  }, [activeShock, cycle, mode, isSandboxActive, enqueueCloudPatch]);
+  }, [
+    activeShock,
+    cycle,
+    previewCycle,
+    mode,
+    isSandboxActive,
+    isPersonaPreview,
+    enqueueCloudPatch,
+  ]);
 
   const restorePreShockRows = useCallback(async () => {
     if (!preShockRows) return;
     const restoredRows = preShockRows.map(
       ([i, c]) => [i, c] as [number, number]
     );
-    const next: CycleState = { ...cycle, rows: restoredRows };
-    setCycle(next);
+    const source = previewCycle ?? cycle;
+    const next: CycleState = { ...source, rows: restoredRows };
     setPreShockRows(null);
     setActiveShock(null);
+
+    if (isPersonaPreview) {
+      setPreviewCycle(next);
+      return;
+    }
+
+    setCycle(next);
     if (isSandboxActive) return;
     if (mode === "demo") {
       saveDemoCycle(next);
     } else if (cycle.id) {
       await enqueueCloudPatch(cycle.id, { rows: restoredRows });
     }
-  }, [preShockRows, cycle, mode, isSandboxActive, enqueueCloudPatch]);
+  }, [
+    preShockRows,
+    cycle,
+    previewCycle,
+    mode,
+    isSandboxActive,
+    isPersonaPreview,
+    enqueueCloudPatch,
+  ]);
 
   const recordWeek = useCallback(
     async (amount: number): Promise<{ ok: boolean; message: string }> => {
@@ -552,7 +690,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: "Recording in progress..." };
       }
 
-      const check = validateContribution(cycle, amount);
+      const targetCycle = previewCycle ?? cycle;
+      const check = validateContribution(targetCycle, amount);
       if (!check.valid) {
         return { ok: false, message: check.error };
       }
@@ -560,7 +699,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       isRecordingRef.current = true;
       setIsRecording(true);
       try {
-        if (!isSandboxActive && mode === "cloud" && cycle.id) {
+        if (!isSandboxActive && !isPersonaPreview && mode === "cloud" && cycle.id) {
           // Wait for any pending week-estimate PATCH to land before recording
           await patchQueueRef.current;
           setSyncStatus("syncing");
@@ -588,12 +727,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           };
         }
 
-        const weekIdx = cycle.records.length;
-        const [income, cost] = cycle.rows[weekIdx];
+        const weekIdx = targetCycle.records.length;
+        const [income, cost] = targetCycle.rows[weekIdx];
         const next: CycleState = {
-          ...cycle,
+          ...targetCycle,
           records: [
-            ...cycle.records,
+            ...targetCycle.records,
             {
               week: weekIdx + 1,
               income,
@@ -603,6 +742,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             },
           ],
         };
+        if (isPersonaPreview) {
+          setPreviewCycle(next);
+          setActiveShock(null);
+          return {
+            ok: true,
+            message: `Week ${weekIdx + 1} recorded in fictional preview: ₹${amount.toLocaleString("en-IN")} (your saved cloud workspace is untouched).`,
+          };
+        }
+
         setCycle(next);
         if (!isSandboxActive) saveDemoCycle(next);
         setActiveShock(null);
@@ -619,18 +767,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setIsRecording(false);
       }
     },
-    [cycle, mode, isSandboxActive]
+    [cycle, previewCycle, mode, isSandboxActive, isPersonaPreview]
   );
 
   const undoLastWeek = useCallback(async (): Promise<{
     ok: boolean;
     message: string;
   }> => {
-    if (!cycle.records.length) {
+    const targetCycle = previewCycle ?? cycle;
+    if (!targetCycle.records.length) {
       return { ok: false, message: "No recorded weeks to undo." };
     }
 
-    if (!isSandboxActive && mode === "cloud" && cycle.id) {
+    if (!isSandboxActive && !isPersonaPreview && mode === "cloud" && cycle.id) {
       await patchQueueRef.current;
       setSyncStatus("syncing");
       try {
@@ -656,16 +805,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
 
     const next: CycleState = {
-      ...cycle,
-      records: cycle.records.slice(0, -1),
+      ...targetCycle,
+      records: targetCycle.records.slice(0, -1),
     };
+    if (isPersonaPreview) {
+      setPreviewCycle(next);
+      return { ok: true, message: "Last preview record removed." };
+    }
     setCycle(next);
     if (!isSandboxActive) saveDemoCycle(next);
     return { ok: true, message: "Last simulated record removed." };
-  }, [cycle, mode, isSandboxActive, refreshCloudCycle]);
+  }, [cycle, previewCycle, mode, isSandboxActive, isPersonaPreview, refreshCloudCycle]);
 
   const resetDemo = useCallback(async () => {
-    await selectPersona("rahul");
+    selectPersona("rahul");
   }, [selectPersona]);
 
   const signOut = useCallback(async () => {
@@ -677,6 +830,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setMode("demo");
     setSyncStatus("idle");
     setSyncError(null);
+    setPreviewCycle(null);
+    setPreviewKind(null);
     sandboxSnapshotRef.current = null;
     setJudgeModeOpenState(false);
     setPreShockRows(null);
@@ -721,6 +876,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       isSandboxActive,
       protectionPreference,
       setProtectionPreference,
+      isPersonaPreview,
+      previewKind,
+      isApplyingPreview,
       activeShock,
       shockedPlan,
       setActiveShock,
@@ -729,6 +887,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       restorePreShockRows,
       selectPersona,
       selectScenario,
+      returnToMyWorkspace,
+      applyPreviewToMyWorkspace,
       updateAssumption,
       updateWeekRow,
       recordWeek,
@@ -754,6 +914,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       isSandboxActive,
       protectionPreference,
       setProtectionPreference,
+      isPersonaPreview,
+      previewKind,
+      isApplyingPreview,
       activeShock,
       shockedPlan,
       applyActiveShockToCycle,
@@ -761,6 +924,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       restorePreShockRows,
       selectPersona,
       selectScenario,
+      returnToMyWorkspace,
+      applyPreviewToMyWorkspace,
       updateAssumption,
       updateWeekRow,
       recordWeek,

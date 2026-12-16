@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { AdaptiveVsFixedChart } from "@/components/charts/adaptive-vs-fixed-chart";
+import { PreviewModeBanner } from "@/components/dashboard/persona-selector";
 import { ShockSimulator } from "./shock-simulator";
 import { formatInr } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -24,8 +25,13 @@ export function PlannerTab() {
     cycle,
     plan,
     lang,
+    isPersonaPreview,
+    previewKind,
+    isApplyingPreview,
     selectScenario,
     selectPersona,
+    returnToMyWorkspace,
+    applyPreviewToMyWorkspace,
     updateAssumption,
     updateWeekRow,
     recordWeek,
@@ -44,16 +50,20 @@ export function PlannerTab() {
 
   const assumptionsLocked = cycle.records.length > 0;
 
-  async function handleScenarioClick(key: Exclude<ScenarioKey, "custom">) {
+  function handleScenarioClick(key: Exclude<ScenarioKey, "custom">) {
+    if (cycle.scenario === key && cycle.records.length === 0) {
+      return;
+    }
     if (
+      !isPersonaPreview &&
       cycle.records.length > 0 &&
-      !window.confirm("Replace this demo cycle and its recorded history?")
+      !window.confirm("Switch to this scenario preview?")
     ) {
       return;
     }
-    await selectScenario(key);
+    selectScenario(key);
     setRecordError(false);
-    setRecordMsg("Scenario loaded. Previous demo records cleared.");
+    setRecordMsg("Scenario preview loaded instantly.");
   }
 
   async function handleRecord(amount: number) {
@@ -83,6 +93,18 @@ export function PlannerTab() {
           {hi ? "सभी डेटा सिम्युलेटेड है" : "All data is synthetic"}
         </Badge>
       </div>
+
+      {/* Explicit Preview Mode Banner for Authenticated Cloud Users */}
+      {isPersonaPreview && (
+        <PreviewModeBanner
+          personaKey={cycle.personaKey}
+          previewKind={previewKind}
+          lang={lang}
+          isApplying={isApplyingPreview}
+          onReturnToMyWorkspace={returnToMyWorkspace}
+          onApplyToCloud={applyPreviewToMyWorkspace}
+        />
+      )}
 
       {/* Scenario Selector Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

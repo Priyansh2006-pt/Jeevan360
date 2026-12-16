@@ -11,7 +11,6 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
-  UserCheck,
   Wallet,
   Zap,
 } from "lucide-react";
@@ -26,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { WeeklyPlanChart } from "@/components/charts/weekly-plan-chart";
 import { ReadinessRing } from "./readiness-ring";
+import { PersonaSelector, PreviewModeBanner } from "./persona-selector";
 import {
   AnimatedNumber,
   AnimatedProgress,
@@ -34,7 +34,7 @@ import {
 import { BHARAT_COPY } from "@/lib/i18n/bharat";
 import { PROTECTION_PREFERENCE_META } from "@/lib/ape/decision";
 import type { ProtectionPreference } from "@/lib/ape/types";
-import { PERSONA_LIST, PERSONA_PROFILES } from "@/lib/ape/personas";
+import { PERSONA_PROFILES } from "@/lib/ape/personas";
 import { formatInr, formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -45,8 +45,13 @@ export function OverviewTab() {
     lang,
     protectionPreference,
     setProtectionPreference,
+    isPersonaPreview,
+    previewKind,
+    isApplyingPreview,
     setActiveTab,
     selectPersona,
+    returnToMyWorkspace,
+    applyPreviewToMyWorkspace,
     user,
     recordWeek,
     isRecording,
@@ -59,9 +64,10 @@ export function OverviewTab() {
       ? PERSONA_PROFILES[cycle.personaKey as keyof typeof PERSONA_PROFILES]
       : PERSONA_PROFILES.rahul;
 
-  const firstName = user
-    ? user.name.split(" ")[0]
-    : (lang === "hi" ? persona.nameHi : persona.name).split(" ")[0];
+  const firstName =
+    user && !isPersonaPreview
+      ? user.name.split(" ")[0]
+      : (lang === "hi" ? persona.nameHi : persona.name).split(" ")[0];
 
   const currentWeek = !plan.complete ? plan.weeks[plan.start] : null;
 
@@ -72,34 +78,25 @@ export function OverviewTab() {
 
   return (
     <section aria-label="Premium readiness overview" className="space-y-6">
-      {/* Compact Persona Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2DDD0] bg-[#FBF9F4] px-4 py-2.5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#071914]">
-          <UserCheck className="w-4 h-4 text-[#9C7D36]" />
-          <span>{lang === "hi" ? "प्रोफ़ाइल:" : "Persona:"}</span>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {PERSONA_LIST.map((p) => {
-            const active = cycle.personaKey === p.key;
-            return (
-              <button
-                key={p.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => void selectPersona(p.key)}
-                className={cn(
-                  "rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
-                  active
-                    ? "bg-[#071914] text-[#D6B975]"
-                    : "bg-[#F5F2E9] text-[#52615B] hover:bg-[#EAE5D9] hover:text-[#071914]"
-                )}
-              >
-                {lang === "hi" ? p.nameHi.split(" ")[0] : p.name.split(" ")[0]}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Memoized Instant Persona Selector */}
+      <PersonaSelector
+        activePersonaKey={cycle.personaKey}
+        lang={lang}
+        isPersonaPreview={isPersonaPreview}
+        onSelectPersona={selectPersona}
+      />
+
+      {/* Explicit Preview Mode Banner for Authenticated Cloud Users */}
+      {isPersonaPreview && (
+        <PreviewModeBanner
+          personaKey={cycle.personaKey}
+          previewKind={previewKind}
+          lang={lang}
+          isApplying={isApplyingPreview}
+          onReturnToMyWorkspace={returnToMyWorkspace}
+          onApplyToCloud={applyPreviewToMyWorkspace}
+        />
+      )}
 
       {/* Unified Obsidian Command Center Hero (replaces 4 redundant metric cards) */}
       <div
