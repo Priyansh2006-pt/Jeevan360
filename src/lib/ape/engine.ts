@@ -1,10 +1,16 @@
 import {
+  decideAdaptiveContribution,
+  PROTECTION_PREFERENCE_META,
+} from "./decision";
+import {
   MAX_INR,
   type ApeComputation,
   type ApeExplanation,
   type CycleState,
   type DeadlinePressure,
   type ForecastBand,
+  type ProtectionModePreview,
+  type ProtectionPreference,
   type ReadinessStatus,
   type RecoveryOption,
   type ShockConfig,
@@ -60,6 +66,56 @@ export function computeDaysUntilDue(
     ref.getUTCDate()
   );
   return Math.round((dueUtc - refUtc) / (1000 * 60 * 60 * 24));
+}
+
+function runAdaptiveSchedule(
+  rows: [number, number][],
+  capacities: number[],
+  start: number,
+  effectiveWeeksBeforeDue: number,
+  goal: number,
+  cap: number,
+  buffer: number,
+  preference: ProtectionPreference
+): { amounts: number[]; completedEarlyWeek: number | null } {
+  const totalWeeks = rows.length;
+  let remaining = goal;
+  let completedEarlyWeek: number | null = null;
+  const eligibleCapacities = capacities.slice(
+    start,
+    start + effectiveWeeksBeforeDue
+  );
+
+  const amounts = eligibleCapacities.map((c, offset) => {
+    const weekIndex = start + offset;
+    const [income, cost] = rows[weekIndex];
+    const estimatedFutureCapacity = eligibleCapacities
+      .slice(offset + 1)
+      .reduce((sum, x) => sum + x, 0);
+
+    const decision = decideAdaptiveContribution({
+      currentIncome: income,
+      currentEssentials: cost,
+      buffer,
+      capPct: cap,
+      remainingGoal: remaining,
+      currentCapacity: c,
+      estimatedFutureCapacity,
+      weekIndex,
+      totalWeeks,
+      remainingEligibleWeeks: effectiveWeeksBeforeDue - offset,
+      preference,
+    });
+
+    if (decision.completedEarly && completedEarlyWeek === null) {
+      completedEarlyWeek = weekIndex + 1;
+    }
+
+    remaining -= decision.contribution;
+    return decision.contribution;
+  });
+
+  return { amounts, completedEarlyWeek };
 }
 
 function runAdaptiveSpread(capacities: number[], goal: number): number[] {
@@ -123,12 +179,16 @@ function buildExplanation(
     };
   }
 
+  const activePref: ProtectionPreference =
+    state.protectionPreference ?? "balanced";
+  const prefMeta = PROTECTION_PREFERENCE_META[activePref];
+
   return {
-    headline: `₹${nextSuggested.toLocaleString("en-IN")} suggested (safe limit ₹${maxCurrent.toLocaleString("en-IN")})`,
-    headlineHi: `₹${nextSuggested.toLocaleString("en-IN")} सुझाव (सुरक्षित सीमा ₹${maxCurrent.toLocaleString("en-IN")})`,
-    detail: `After deducting ₹${(cost + state.buffer).toLocaleString("en-IN")} essentials & buffer from ₹${income.toLocaleString("en-IN")}, your ${state.cap}% safe limit is ₹${maxCurrent.toLocaleString("en-IN")}. APE spreads the remaining goal across the ${effectiveWeeksBeforeDue} eligible week(s) before your due date.`,
-    detailHi: `₹${income.toLocaleString("en-IN")} में से ₹${(cost + state.buffer).toLocaleString("en-IN")} जरूरी खर्च घटाने के बाद आपकी ${state.cap}% सुरक्षित सीमा ₹${maxCurrent.toLocaleString("en-IN")} है।`,
-    formulaSummary: `floor(₹${disposable.toLocaleString("en-IN")} × ${state.cap}%) = ₹${Math.floor((disposable * state.cap) / 100).toLocaleString("en-IN")} · ${effectiveWeeksBeforeDue} wk(s) before due`,
+    headline: `₹${nextSuggested.toLocaleString("en-IN")} suggested · ${prefMeta.label}`,
+    headlineHi: `₹${nextSuggested.toLocaleString("en-IN")} सुझाव · ${prefMeta.labelHi}`,
+    detail: `After deducting ₹${(cost + state.buffer).toLocaleString("en-IN")} essentials & buffer from ₹${income.toLocaleString("en-IN")}, your ${state.cap}% safe limit is ₹${maxCurrent.toLocaleString("en-IN")}. Using ${prefMeta.label} across ${effectiveWeeksBeforeDue} eligible week(s) before due date. Contributions remain strictly voluntary.`,
+    detailHi: `₹${income.toLocaleString("en-IN")} में से ₹${(cost + state.buffer).toLocaleString("en-IN")} जरूरी खर्च घटाने के बाद आपकी ${state.cap}% सुरक्षित सीमा ₹${maxCurrent.toLocaleString("en-IN")} है। ${prefMeta.labelHi} मोड का उपयोग हो रहा है।`,
+    formulaSummary: `floor(₹${disposable.toLocaleString("en-IN")} × ${state.cap}%) = ₹${Math.floor((disposable * state.cap) / 100).toLocaleString("en-IN")} · ${prefMeta.shortLabel} · ${effectiveWeeksBeforeDue} wk(s) before due`,
   };
 }
 
@@ -315,8 +375,69 @@ export function computeAdaptivePlan(
   const postDeadlineCount = Math.max(0, remainingRows - effectiveWeeksBeforeDue);
   const zeroTail = Array<number>(postDeadlineCount).fill(0);
 
-  // 1. Adaptive proportional allocation constrained to eligible weeks
-  const adaptiveEligible = runAdaptiveSpread(eligibleCapacities, goal);
+  const protectionPreference: ProtectionPreference =
+    state.protectionPreference ?? "balanced";
+
+  // 1. Compute APE 3.0 schedules for all 3 preferences using the shared causal decision function
+  const allPrefs: ProtectionPreference[] = [
+    "liquidity_first",
+    "balanced",
+    "premium_priority",
+  ];
+  const schedulesByPref = {} as Record<
+    ProtectionPreference,
+    { amounts: number[]; completedEarlyWeek: number | null }
+  >;
+  const modePreviews = {} as Record<ProtectionPreference, ProtectionModePreview>;
+  const earlyCutoff = Math.ceil(totalWeeks / 2);
+
+  for (const pref of allPrefs) {
+    const sched = runAdaptiveSchedule(
+      state.rows,
+      capacities,
+      start,
+      effectiveWeeksBeforeDue,
+      goal,
+      state.cap,
+      state.buffer,
+      pref
+    );
+    schedulesByPref[pref] = sched;
+    const prefFull = [...sched.amounts, ...zeroTail];
+    const prefForecast = actual + sched.amounts.reduce((s, x) => s + x, 0);
+    const prefGap = Math.max(0, state.premium - prefForecast);
+
+    let earlyDisposable = 0;
+    let earlyContributed = 0;
+    for (let i = 0; i < Math.min(earlyCutoff, totalWeeks); i++) {
+      const isRec = i < start;
+      const wkInc = isRec ? state.records[i].income : state.rows[i][0];
+      const wkCost = isRec ? state.records[i].cost : state.rows[i][1];
+      const disp = Math.max(0, wkInc - wkCost - state.buffer);
+      const contrib = isRec ? state.records[i].contribution : (prefFull[i - start] ?? 0);
+      earlyDisposable += disp;
+      earlyContributed += contrib;
+    }
+
+    const earlyRetainedInr = Math.max(0, earlyDisposable - earlyContributed);
+    const earlyRetainedPct =
+      earlyDisposable > 0
+        ? Number(((earlyRetainedInr / earlyDisposable) * 100).toFixed(1))
+        : 100;
+
+    modePreviews[pref] = {
+      preference: pref,
+      nextSuggested: prefFull[0] ?? 0,
+      projectedReserve: prefForecast,
+      projectedReadinessPct: Math.min(100, (prefForecast / state.premium) * 100),
+      projectedGap: prefGap,
+      earlyDisposableRetainedInr: earlyRetainedInr,
+      earlyDisposableRetainedPct: earlyRetainedPct,
+      completedEarlyWeek: sched.completedEarlyWeek,
+    };
+  }
+
+  const adaptiveEligible = schedulesByPref[protectionPreference].amounts;
   const adaptive = [...adaptiveEligible, ...zeroTail];
 
   // 2. Fixed equal-weekly savings benchmark constrained to eligible weeks
@@ -515,6 +636,8 @@ export function computeAdaptivePlan(
     start,
     totalWeeks,
     complete,
+    protectionPreference,
+    modePreviews,
     capacities,
     adaptive,
     fixed,

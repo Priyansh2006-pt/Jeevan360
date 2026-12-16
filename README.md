@@ -63,28 +63,39 @@ Delivery partners, cab drivers, home-based entrepreneurs, freelancers, and small
 | Module | Route | What You Can Try |
 | :--- | :--- | :--- |
 | **Landing Page** | [`/`](https://jeevan-360.vercel.app) | Custom geometric logo intro, animated income-to-reserve SVG, live interactive APE preview, and 5 persona entry cards |
-| **Customer Overview** | [`/workspace`](https://jeevan-360.vercel.app/workspace) | Animated Readiness Ring, explainable weekly recommendation, one-click Quick Record / Pause (`₹0`), and deterministic/history-informed outlook |
+| **Customer Overview** | [`/workspace`](https://jeevan-360.vercel.app/workspace) | Animated Readiness Ring, **APE 3.0 Protection Preference** selector (*Liquidity First*, *Balanced Protection*, *Premium Priority*), one-click Quick Record / Pause (`₹0`), and deterministic/history-informed outlook |
 | **Income & Plan** | [`/workspace?tab=planner`](https://jeevan-360.vercel.app/workspace?tab=planner) | 4 preset scenarios, lockable assumptions after first record, editable weekly tracker, and 3-way comparison (**Adaptive** vs. **Catch-Up** vs. **Fixed**) |
 | **Protection Recovery Lab** | [`/workspace?tab=recovery`](https://jeevan-360.vercel.app/workspace?tab=recovery) | 6 real-world shocks (*40% income drop*, *₹1,500 medical bill*, *₹1,200 vehicle repair*, *₹0 missed week*, *seasonal dip*, *festival peak*) + custom sliders + Before-vs-After chart |
 | **Insurer Intelligence** | [`/workspace?tab=insurer`](https://jeevan-360.vercel.app/workspace?tab=insurer) | Reproducible 15-profile synthetic cohort engine, segment filters, macro shock slider, Concept Note §08 pilot impact modeller, and CSV export |
-| **Protection Impact Lab** | [`/workspace?tab=impact`](https://jeevan-360.vercel.app/workspace?tab=impact) | Seeded synthetic benchmark engine (up to 10,000 policyholders in a Web Worker) comparing 4 causal strategies, multi-seed sensitivity, conservative insurer impact calculator, proposed RCT pilot design, and CSV/Markdown report exports |
+| **Protection Impact Lab** | [`/workspace?tab=impact`](https://jeevan-360.vercel.app/workspace?tab=impact) | Seeded synthetic benchmark engine (up to 10,000 policyholders in a Web Worker) comparing **6 causal strategies**, Liquidity–Readiness trade-off frontier, causal early-warning threshold sweep, multi-seed & stress regimes, cycle-consistent Business Impact Calculator, proposed RCT pilot design, and CSV/Markdown report exports |
 | **2-Min Judge Keynote** | [`/workspace?judge=1`](https://jeevan-360.vercel.app/workspace?judge=1) | No-login 5-chapter interactive walkthrough running inside an isolated sandbox (never alters authenticated user data) |
 | **Bharat Mode & Nudges** | Built into `/workspace` | Instant **English / हिन्दी** switching, Indian `₹` (`en-IN`) formatting, simulated WhatsApp nudge previews, and mobile bottom navigation |
 | **Auth & Cloud Sync** | [`/login`](https://jeevan-360.vercel.app/login) | Google OAuth + Email/Password via Supabase Auth, plus frictionless Guest Demo Mode |
 
 ---
 
-## Adaptive Protection Engine (`src/lib/ape/`)
+## Adaptive Protection Engine 3.0 (`src/lib/ape/` & `src/lib/pie/`)
 
-All engine math is pure, deterministic TypeScript shared between browser previews and server/database validation — zero black-box AI claims.
+All engine math is pure, deterministic TypeScript shared between the Customer Workspace and the Protection Impact Engine (`src/lib/ape/decision.ts`) — zero black-box AI claims.
 
 1. **Essentials-First Weekly Capacity**
    $$\text{capacity}_i = \left\lfloor \frac{\max(0,\ \text{income}_i - \text{essentials}_i - \text{buffer}) \times \text{cap}}{100} \right\rfloor$$
-2. **Deadline-Constrained Allocation**
-   - Unrecorded weeks after the policy `dueDate` contribute **₹0** toward projected readiness at the due date (handles overdue, same-day, and partial-week deadlines).
-   - Remaining goal is spread proportionally across eligible weeks' capacities and recalculates after every recorded week (including `₹0` pauses).
-3. **Verified Deficit-Aware Recovery Math**
-   - When a shortfall is projected, recovery recommendations account for existing weekly deficits, essentials, buffers, cap%, and eligible weeks — then recompute the modified plan to verify whether the gap actually closes. If not, it clearly explains why and recommends early authorised servicing.
+2. **Customer-Selectable Protection Preferences (APE 3.0)**
+   - **Liquidity First (Legacy APE)**: Pure proportional spread $A = \min(M, \lceil G \cdot C / (C + F) \rceil)$ preserving maximum early cash.
+   - **Balanced Protection (Proposed Default)**: Adds a 15% safety buffer toward $M = \min(C, G)$ and completes the goal from Week 2 onward whenever affordable surplus covers $G$.
+   - **Premium Priority**: Risk-aware front-loading scaled by remaining goal pressure and elapsed cycle fraction, completing immediately whenever $C \ge G$.
+3. **Reproducible 10,000-Policyholder Causal Benchmark (`seed = 202603`, 14% weekly shock, 30% cap)**
+
+| Strategy | Funding Readiness | Early Liquidity (W1–2) | Avg Shortfall | Cap Violations |
+| :--- | :---: | :---: | :---: | :---: |
+| Fixed Weekly Savings | 14.11% | 86.33% | ₹374.9 | 0.000% |
+| Reactive Catch-Up | 45.26% | 85.61% | ₹227.0 | 0.000% |
+| Legacy APE / Liquidity First | 49.75% | 83.94% | ₹186.3 | 0.000% |
+| **APE 3.0 Balanced Protection** | **70.83%** | **80.70%** | **₹137.1** | **0.000%** |
+| **APE 3.0 Premium Priority** | **75.16%** | **78.04%** | **₹116.9** | **0.000%** |
+| Maximum Affordable | 78.16% | 75.44% | ₹103.3 | 0.000% |
+
+*Synthetic simulation under strict zero-future-data leakage. Zero simulated cap violations do not prove real-world household affordability, and funding readiness is not proven policy persistency.*
 
 ---
 
@@ -164,7 +175,7 @@ Open [http://localhost:3000](http://localhost:3000) or [http://localhost:3000/wo
 ```bash
 npm run lint          # ESLint
 npx tsc --noEmit      # Strict TypeScript check
-npm test              # 18 Vitest unit, deadline, recovery, PIE & security tests
+npm test              # 21 Vitest unit, deadline, recovery, APE 3.0 & PIE tests
 npm run build         # Next.js 15 production build
 ```
 

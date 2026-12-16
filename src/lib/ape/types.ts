@@ -21,6 +21,13 @@ export const ScenarioKeySchema = z.enum([
 ]);
 export type ScenarioKey = z.infer<typeof ScenarioKeySchema>;
 
+export const ProtectionPreferenceSchema = z.enum([
+  "liquidity_first",
+  "balanced",
+  "premium_priority",
+]);
+export type ProtectionPreference = z.infer<typeof ProtectionPreferenceSchema>;
+
 export const ContributionRecordSchema = z.object({
   week: z.number().int().min(1).max(12),
   income: z.number().int().min(0).max(MAX_INR),
@@ -40,6 +47,7 @@ export const CycleStateSchema = z.object({
   cap: z.number().int().min(0).max(100),
   buffer: z.number().int().min(0).max(MAX_INR),
   dueDate: z.string().optional(),
+  protectionPreference: ProtectionPreferenceSchema.optional(),
   rows: z
     .array(
       z.tuple([
@@ -100,11 +108,24 @@ export interface ApeExplanation {
   formulaSummary: string;
 }
 
+export interface ProtectionModePreview {
+  preference: ProtectionPreference;
+  nextSuggested: number;
+  projectedReserve: number;
+  projectedReadinessPct: number;
+  projectedGap: number;
+  earlyDisposableRetainedInr: number;
+  earlyDisposableRetainedPct: number;
+  completedEarlyWeek: number | null;
+}
+
 export interface ApeComputation {
   actual: number;
   start: number;
   totalWeeks: number;
   complete: boolean;
+  protectionPreference: ProtectionPreference;
+  modePreviews: Record<ProtectionPreference, ProtectionModePreview>;
   capacities: number[];
   adaptive: number[];
   fixed: number[];

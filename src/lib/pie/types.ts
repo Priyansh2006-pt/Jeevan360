@@ -10,8 +10,10 @@ export type PieOccupationFilter = "all" | PieOccupation;
 export type PieStrategyKey =
   | "fixed"
   | "catch_up"
-  | "max_affordable"
-  | "adaptive";
+  | "liquidity_first"
+  | "balanced"
+  | "premium_priority"
+  | "max_affordable";
 
 export type ShockEventType =
   | "none"
@@ -54,10 +56,12 @@ export interface SyntheticPolicyholderAgent {
 export interface StrategyMetrics {
   key: PieStrategyKey;
   label: string;
+  shortLabel: string;
   fundingReadinessRatePct: number;
   readyCount: number;
   readinessLiftVsFixedPp: number;
   readinessLiftVsCatchUpPp: number;
+  readinessLiftVsLegacyApePp: number;
   readinessDiffVsMaxAffordablePp: number;
   avgShortfallInr: number;
   avgShortfallAmongUnreadyInr: number;
@@ -74,14 +78,42 @@ export interface StrategyMetrics {
   }[];
 }
 
-export interface EarlyWarningMetrics {
+export interface WarningThresholdComparison {
+  thresholdPct: number; // e.g., 25, 40, 55, 70
   truePositives: number;
   falsePositives: number;
   missedShortfalls: number;
   trueNegatives: number;
+  precisionPct: number;
+  recallPct: number;
   falsePositiveRatePct: number;
   missedShortfallRatePct: number;
   avgLeadTimeWeeks: number;
+}
+
+export interface MissedWarningAttribution {
+  finalWeekShockCount: number;
+  finalWeekShockSharePct: number;
+  midCycleShockCount: number;
+  midCycleShockSharePct: number;
+  gradualCapacityErosionCount: number;
+  gradualCapacityErosionSharePct: number;
+}
+
+export interface EarlyWarningMetrics {
+  strategyEvaluated: PieStrategyKey;
+  activeThresholdPct: number;
+  truePositives: number;
+  falsePositives: number;
+  missedShortfalls: number;
+  trueNegatives: number;
+  precisionPct: number;
+  recallPct: number;
+  falsePositiveRatePct: number;
+  missedShortfallRatePct: number;
+  avgLeadTimeWeeks: number;
+  missedAttribution: MissedWarningAttribution;
+  thresholdComparisons: WarningThresholdComparison[];
 }
 
 export interface OccupationBreakdownRow {
@@ -90,18 +122,41 @@ export interface OccupationBreakdownRow {
   count: number;
   fixedReadyPct: number;
   catchUpReadyPct: number;
+  liquidityFirstReadyPct: number;
+  balancedReadyPct: number;
+  premiumPriorityReadyPct: number;
   maxAffordableReadyPct: number;
-  adaptiveReadyPct: number;
-  adaptiveAvgShortfallInr: number;
+  balancedAvgShortfallInr: number;
 }
 
 export interface SeedSensitivityPoint {
   seed: number;
+  label?: string;
   fixedReadyPct: number;
   catchUpReadyPct: number;
+  liquidityFirstReadyPct: number;
+  balancedReadyPct: number;
+  premiumPriorityReadyPct: number;
   maxAffordableReadyPct: number;
-  adaptiveReadyPct: number;
-  adaptiveVsFixedPp: number;
+  balancedVsFixedPp: number;
+  balancedVsLegacyPp: number;
+}
+
+export interface StressScenarioPoint {
+  id: "high_stress" | "lower_stress";
+  label: string;
+  seed: number;
+  shockProbability: number;
+  volatilityScale: number;
+  populationSize: number;
+  fixedReadyPct: number;
+  catchUpReadyPct: number;
+  liquidityFirstReadyPct: number;
+  balancedReadyPct: number;
+  premiumPriorityReadyPct: number;
+  maxAffordableReadyPct: number;
+  balancedEarlyLiquidityPct: number;
+  balancedAvgShortfallInr: number;
 }
 
 export interface FailureScenarioNote {
@@ -119,24 +174,32 @@ export interface PieExperimentResult {
   earlyWarning: EarlyWarningMetrics;
   byOccupation: OccupationBreakdownRow[];
   multiSeedSensitivity: SeedSensitivityPoint[];
+  stressScenarios: StressScenarioPoint[];
   failureScenarios: FailureScenarioNote[];
 }
 
 export interface BusinessImpactInputs {
   eligiblePolicyholders: number;
-  avgAnnualPremiumInr: number;
-  baselineReadinessPct: number;
-  readinessLiftPp: number;
-  readinessToPaymentConversionPct: number;
+  cyclePremiumInr: number; // Single 4-week cycle premium (consistent with simulation cycle)
+  cyclesPerYear: number; // 1 for single 4-week cycle; >1 only if explicit multi-cycle assumption is enabled
+  baselineReadinessPct: number; // 0..100
+  readinessLiftPp: number; // Can be negative; upper-bounded by (100 - baselineReadinessPct)
+  readinessToPaymentConversionPct: number; // 0..100
   costPerInterventionInr: number;
-  interventionReachPct: number;
+  interventionReachPct: number; // 0..100
 }
 
 export interface BusinessImpactOutput {
+  effectiveLiftPp: number;
+  maxAllowableLiftPp: number;
+  projectedReadinessPct: number;
+  isNegativeOutcome: boolean;
   additionalReadyPolicyholders: number;
   estimatedAdditionalPayingPolicies: number;
-  illustrativeIncrementalPremiumInr: number;
+  singleCycleIncrementalPremiumInr: number;
+  illustrativeMultiCyclePremiumInr: number;
   estimatedInterventionCount: number;
   estimatedInterventionCostInr: number;
-  netIllustrativePremiumAfterInterventionCostInr: number;
+  netSingleCyclePremiumAfterInterventionCostInr: number;
+  netMultiCyclePremiumAfterInterventionCostInr: number;
 }

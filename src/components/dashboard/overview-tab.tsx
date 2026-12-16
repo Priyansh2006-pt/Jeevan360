@@ -7,9 +7,12 @@ import {
   Calendar,
   CheckCircle2,
   PauseCircle,
+  Scale,
+  Shield,
   ShieldCheck,
   Sparkles,
   UserCheck,
+  Wallet,
   Zap,
 } from "lucide-react";
 import { useWorkspace } from "@/components/workspace/workspace-context";
@@ -29,6 +32,8 @@ import {
   MagneticButton,
 } from "@/components/motion/primitives";
 import { BHARAT_COPY } from "@/lib/i18n/bharat";
+import { PROTECTION_PREFERENCE_META } from "@/lib/ape/decision";
+import type { ProtectionPreference } from "@/lib/ape/types";
 import { PERSONA_LIST, PERSONA_PROFILES } from "@/lib/ape/personas";
 import { formatInr, formatShortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -38,6 +43,8 @@ export function OverviewTab() {
     cycle,
     plan,
     lang,
+    protectionPreference,
+    setProtectionPreference,
     setActiveTab,
     selectPersona,
     user,
@@ -192,6 +199,172 @@ export function OverviewTab() {
           </div>
         </div>
       </div>
+
+      {/* APE 3.0 Protection Preference Selector */}
+      <Card className="bg-white border-[#E2DDD0]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-4">
+          <div>
+            <span className="font-mono text-[10px] font-bold tracking-[0.16em] uppercase text-[#9C7D36]">
+              {lang === "hi"
+                ? "APE 3.0 · सुरक्षा प्राथमिकता"
+                : "APE 3.0 · Protection Preference"}
+            </span>
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-[#071914] mt-0.5">
+              {lang === "hi"
+                ? "तय करें कि आप नकदी और तैयारी में संतुलन कैसे चाहते हैं"
+                : "Choose how you balance early cash liquidity vs. premium readiness"}
+            </h2>
+          </div>
+          <span className="text-[11px] text-[#52615B]">
+            {lang === "hi"
+              ? `सभी मोड आपकी ${cycle.cap}% सीमा का पालन करते हैं · केवल अनुमान, वास्तविक नहीं`
+              : `All modes strictly obey your ${cycle.cap}% safe cap · Projected estimates only`}
+          </span>
+        </div>
+
+        <div
+          className="grid grid-cols-1 md:grid-cols-3 gap-3.5"
+          role="radiogroup"
+          aria-label="Protection preference mode"
+        >
+          {(
+            [
+              { key: "liquidity_first" as ProtectionPreference, Icon: Wallet },
+              { key: "balanced" as ProtectionPreference, Icon: Scale },
+              { key: "premium_priority" as ProtectionPreference, Icon: Shield },
+            ] as const
+          ).map(({ key, Icon }) => {
+            const meta = PROTECTION_PREFERENCE_META[key];
+            const preview = plan.modePreviews[key];
+            const selected = protectionPreference === key;
+
+            return (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setProtectionPreference(key)}
+                className={cn(
+                  "text-left rounded-2xl border p-4 transition-all cursor-pointer flex flex-col justify-between gap-3",
+                  selected
+                    ? "bg-[#071914] text-[#F5F2E9] border-[#071914] shadow-sm"
+                    : "bg-[#FBF9F4] text-[#071914] border-[#E2DDD0] hover:border-[#103D30]/40 hover:bg-white"
+                )}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={cn(
+                        "h-8 w-8 rounded-xl grid place-items-center",
+                        selected
+                          ? "bg-[#103D30] text-[#D6B975]"
+                          : "bg-[#F5F2E9] text-[#103D30] border border-[#E2DDD0]"
+                      )}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    {meta.recommended && (
+                      <span
+                        className={cn(
+                          "rounded-full px-2.5 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider",
+                          selected
+                            ? "bg-[#D6B975]/20 text-[#D6B975] border border-[#D6B975]/40"
+                            : "bg-[#E6F2EC] text-[#103D30] border border-[#CFE5D7]"
+                        )}
+                      >
+                        {lang === "hi" ? "सुझाया गया" : "Default"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="font-display text-base font-semibold">
+                      {lang === "hi" ? meta.labelHi : meta.label}
+                    </div>
+                    <p
+                      className={cn(
+                        "text-[11px] mt-0.5 leading-relaxed",
+                        selected ? "text-[#BDD3C8]" : "text-[#52615B]"
+                      )}
+                    >
+                      {lang === "hi" ? meta.tradeOffNoteHi : meta.tradeOffNote}
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  className={cn(
+                    "pt-3 border-t grid grid-cols-3 gap-2 text-[11px]",
+                    selected ? "border-white/12" : "border-[#E2DDD0]"
+                  )}
+                >
+                  <div>
+                    <span
+                      className={cn(
+                        "block text-[9.5px] uppercase tracking-wider",
+                        selected ? "text-[#8FB2A3]" : "text-[#52615B]"
+                      )}
+                    >
+                      {lang === "hi" ? "इस सप्ताह" : "Next wk"}
+                    </span>
+                    <strong
+                      className={cn(
+                        "font-mono text-sm tabular-nums",
+                        selected ? "text-[#D6B975]" : "text-[#071914]"
+                      )}
+                    >
+                      {formatInr(preview.nextSuggested)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span
+                      className={cn(
+                        "block text-[9.5px] uppercase tracking-wider",
+                        selected ? "text-[#8FB2A3]" : "text-[#52615B]"
+                      )}
+                    >
+                      {lang === "hi" ? "अनुमानित तैयारी" : "Proj. ready"}
+                    </span>
+                    <strong
+                      className={cn(
+                        "font-mono text-sm tabular-nums",
+                        selected ? "text-[#92E6BC]" : "text-[#103D30]"
+                      )}
+                    >
+                      {Math.round(preview.projectedReadinessPct)}%
+                    </strong>
+                  </div>
+                  <div>
+                    <span
+                      className={cn(
+                        "block text-[9.5px] uppercase tracking-wider",
+                        selected ? "text-[#8FB2A3]" : "text-[#52615B]"
+                      )}
+                    >
+                      {lang === "hi" ? "शुरुआती नकदी" : "W1–2 cash"}
+                    </span>
+                    <strong
+                      className={cn(
+                        "font-mono text-sm tabular-nums",
+                        selected ? "text-[#F5F2E9]" : "text-[#071914]"
+                      )}
+                    >
+                      {preview.earlyDisposableRetainedPct}%
+                    </strong>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="mt-3 text-[11px] text-[#52615B] leading-relaxed">
+          {lang === "hi"
+            ? "सूचना: ये आंकड़े आपकी वर्तमान अनुमानित आय पर आधारित प्रक्षेपण हैं, वास्तविक परिणाम नहीं। शून्य सिम्युलेटेड सीमा उल्लंघन वास्तविक घरेलू सामर्थ्य की गारंटी नहीं देता।"
+            : "Note: Readiness and liquidity figures above are causal projections from your current assumptions, not guaranteed outcomes. Zero simulated cap violations do not prove real-world household affordability if unexpected expenses arise."}
+        </p>
+      </Card>
 
       {/* Dominant Primary Action (7 cols) + Scenario Outlook (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

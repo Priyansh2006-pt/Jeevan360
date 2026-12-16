@@ -1,15 +1,19 @@
+import { STRATEGY_KEYS } from "./engine";
 import type { PieExperimentResult } from "./types";
 
 export function buildPieResultsCsv(result: PieExperimentResult): string {
   const header = [
-    "strategy",
-    "population",
-    "seed",
-    "funding_readiness_rate_pct",
+    "strategy_key",
+    "strategy_label",
+    "funding_readiness_pct",
+    "ready_count",
     "lift_vs_fixed_pp",
-    "lift_vs_catch_up_pp",
+    "lift_vs_catchup_pp",
+    "lift_vs_legacy_ape_pp",
     "diff_vs_max_affordable_pp",
     "avg_shortfall_inr",
+    "avg_shortfall_unready_inr",
+    "affordability_violations",
     "affordability_violation_rate_pct",
     "avg_liquidity_retained_pct",
     "early_liquidity_retained_pct",
@@ -17,18 +21,20 @@ export function buildPieResultsCsv(result: PieExperimentResult): string {
     "shock_recovery_rate_pct",
   ].join(",");
 
-  const keys = ["fixed", "catch_up", "max_affordable", "adaptive"] as const;
-  const rows = keys.map((k) => {
-    const s = result.strategies[k];
+  const rows = STRATEGY_KEYS.map((key) => {
+    const s = result.strategies[key];
     return [
+      s.key,
       `"${s.label}"`,
-      result.totalSimulated,
-      result.config.seed,
       s.fundingReadinessRatePct,
+      s.readyCount,
       s.readinessLiftVsFixedPp,
       s.readinessLiftVsCatchUpPp,
+      s.readinessLiftVsLegacyApePp,
       s.readinessDiffVsMaxAffordablePp,
       s.avgShortfallInr,
+      s.avgShortfallAmongUnreadyInr,
+      s.affordabilityViolationCount,
       s.affordabilityViolationRatePct,
       s.avgLiquidityRetainedPct,
       s.earlyLiquidityRetainedPct,
@@ -43,61 +49,85 @@ export function buildPieResultsCsv(result: PieExperimentResult): string {
 export function buildMethodologyReportMarkdown(
   result: PieExperimentResult
 ): string {
-  const { config, strategies, earlyWarning, multiSeedSensitivity, failureScenarios } =
-    result;
+  const {
+    config,
+    strategies,
+    earlyWarning,
+    multiSeedSensitivity,
+    stressScenarios,
+    failureScenarios,
+  } = result;
 
-  return `# Jeevan360 — Protection Impact Engine (PIE) Experiment Report
+  const lines: string[] = [
+    "# Jeevan360 — APE 3.0 & Protection Impact Engine (PIE) Experiment Report",
+    "",
+    "> **Disclaimer**: Independent student prototype for SBI Life IdeationX 3.0. All policyholders, incomes, expenses, shocks, and metrics below are **synthetic and hypothetical**. Zero simulated cap violations do **not** prove real-world household affordability. Simulated funding readiness does **not** equal actual premium payments or proven policy persistency.",
+    "",
+    "## 1. Experiment Configuration",
+    `- **Synthetic Population**: ${config.populationSize.toLocaleString("en-IN")} fictional policyholders`,
+    `- **Primary Random Seed**: \`${config.seed}\` (Mulberry32 deterministic PRNG)`,
+    `- **Occupation Filter**: \`${config.occupationFilter}\``,
+    `- **Income Volatility Scale**: ${config.volatilityScale}×`,
+    `- **Weekly Financial Shock Probability**: ${Math.round(config.shockProbability * 100)}%`,
+    `- **Premium Multiplier**: ${config.premiumMultiplier}×`,
+    `- **Customer Contribution Cap**: ${config.contributionCapPct}% of disposable surplus`,
+    `- **Cycle Length**: ${config.weeksPerCycle} weeks`,
+    `- **Policyholders Experiencing >= 1 Shock**: ${result.shockedCount.toLocaleString("en-IN")} (${((result.shockedCount / Math.max(1, result.totalSimulated)) * 100).toFixed(1)}%)`,
+    `- **Runtime**: ${result.runtimeMs} ms`,
+    "",
+    "## 2. Six-Strategy Strictly Causal Benchmark Results",
+    "",
+    "Every strategy observes the exact same realized weekly incomes, essential expenses, buffers, deadlines, and shocks, with **zero future-data leakage** (future capacity is estimated using a 50/50 blend of baseline priors and observed averages through week $t$).",
+    "",
+    "| Strategy | Funding Readiness | vs. Fixed | vs. Legacy APE | Avg Shortfall | Early Liquidity (W1–2) | Shock Recovery | Cap Violations |",
+    "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ...STRATEGY_KEYS.map((key) => {
+      const s = strategies[key];
+      const fmtPp = (v: number) => `${v > 0 ? "+" : ""}${v} pp`;
+      return `| ${s.label} | ${s.fundingReadinessRatePct}% | ${fmtPp(s.readinessLiftVsFixedPp)} | ${fmtPp(s.readinessLiftVsLegacyApePp)} | ₹${s.avgShortfallInr} | ${s.earlyLiquidityRetainedPct}% | ${s.shockRecoveryRatePct}% | ${s.affordabilityViolationRatePct}% |`;
+    }),
+    "",
+    "## 3. Causal Early-Warning Intelligence (Model-Based & Uncalibrated)",
+    "",
+    `Evaluated on **${strategies[earlyWarning.strategyEvaluated].label}** using a separate causal 3-state scenario estimator. Probability estimates are **model-based and uncalibrated against real customer data**.`,
+    "",
+    "| Warning Threshold | Precision | Recall | False-Positive Rate | Missed Shortfall Rate | Avg Lead Time |",
+    "| :---: | :---: | :---: | :---: | :---: | :---: |",
+    ...earlyWarning.thresholdComparisons.map(
+      (th) =>
+        `| >= ${th.thresholdPct}%${th.thresholdPct === earlyWarning.activeThresholdPct ? " *(active)*" : ""} | ${th.precisionPct}% | ${th.recallPct}% | ${th.falsePositiveRatePct}% | ${th.missedShortfallRatePct}% | ${th.avgLeadTimeWeeks} wks |`
+    ),
+    "",
+    `**Event-Level Missed Warning Attribution (at ${earlyWarning.activeThresholdPct}% threshold, ${earlyWarning.missedShortfalls} missed cases):**`,
+    `- Final-week shock present: ${earlyWarning.missedAttribution.finalWeekShockCount} (${earlyWarning.missedAttribution.finalWeekShockSharePct}%)`,
+    `- Mid-cycle shock present: ${earlyWarning.missedAttribution.midCycleShockCount} (${earlyWarning.missedAttribution.midCycleShockSharePct}%)`,
+    `- Gradual capacity erosion (no discrete shock): ${earlyWarning.missedAttribution.gradualCapacityErosionCount} (${earlyWarning.missedAttribution.gradualCapacityErosionSharePct}%)`,
+    "",
+    "## 4. Multi-Seed & Stress-Regime Sensitivity",
+    "",
+    "| Seed / Regime | Fixed | Catch-Up | Legacy APE | Balanced (APE 3.0) | Priority (APE 3.0) | Max Affordable |",
+    "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ...multiSeedSensitivity.map(
+      (pt) =>
+        `| Seed \`${pt.seed}\` (${pt.label ?? ""}) | ${pt.fixedReadyPct}% | ${pt.catchUpReadyPct}% | ${pt.liquidityFirstReadyPct}% | **${pt.balancedReadyPct}%** | ${pt.premiumPriorityReadyPct}% | ${pt.maxAffordableReadyPct}% |`
+    ),
+    ...stressScenarios.map(
+      (st) =>
+        `| ${st.label} (\`${st.seed}\`) | ${st.fixedReadyPct}% | ${st.catchUpReadyPct}% | ${st.liquidityFirstReadyPct}% | **${st.balancedReadyPct}%** | ${st.premiumPriorityReadyPct}% | ${st.maxAffordableReadyPct}% |`
+    ),
+    "",
+    "## 5. Failure Scenarios, Trade-Offs & Limitations",
+    "",
+    ...failureScenarios.flatMap((f) => [
+      `### ${f.title}`,
+      `- **Observation**: ${f.observation}`,
+      `- **Mechanism**: ${f.whyItHappens}`,
+      "",
+    ]),
+    "## 6. Proposed Real-World Validation Pilot (Proposal Only)",
+    "",
+    "No real SBI Life customer data has been used and no pilot has been executed. Before any commercial deployment, Jeevan360 should be validated through a consented Randomized Controlled Trial (RCT) comparing a **Control Group** (standard reminders) against a **Treatment Group** (voluntary APE 3.0 preference selector + early servicing nudges) measured on actual on-time premium payments, self-reported household affordability, and 13th-month persistency.",
+  ];
 
-> **Independent Student Prototype · Synthetic Simulation Only**
-> Generated deterministically from seed \`${config.seed}\` across \`${result.totalSimulated.toLocaleString("en-IN")}\` fictional policyholders. Not empirical SBI Life data or proven policy persistency.
-
-## 1. Experiment Configuration & Assumptions
-- **Synthetic Population**: ${result.totalSimulated.toLocaleString("en-IN")} fictional policyholders (${result.shockedCount.toLocaleString("en-IN")} experienced ≥1 shock)
-- **Occupation Scope**: ${config.occupationFilter}
-- **Random Seed**: \`${config.seed}\` (Mulberry32 PRNG)
-- **Volatility Scale**: ${config.volatilityScale}× baseline occupation CV
-- **Weekly Shock Probability**: ${Math.round(config.shockProbability * 100)}% (medical emergency, vehicle repair, or missed work week)
-- **Premium Scale**: ${config.premiumMultiplier}× occupation baseline
-- **Voluntary Contribution Cap**: ${config.contributionCapPct}% of disposable surplus after essentials & emergency buffer
-
-## 2. Fair Benchmarking & Zero-Leakage Protocol
-All four strategies receive identical realized weekly incomes, essential expenses, deadlines, and shocks. At week \`t\`, each strategy accesses **only** realized history up to week \`t\` and baseline priors—never peeking at future realized earnings or shocks:
-1. **Fixed Weekly Savings**: Equal weekly target (\`ceil(premium / W)\`), capped by weekly affordable capacity.
-2. **Reactive Catch-Up**: Divides remaining goal equally across remaining weeks, capped by affordability.
-3. **Maximum Affordable**: Front-loads 100% of weekly affordable capacity until funded (maximum readiness ceiling, lowest early liquidity).
-4. **Jeevan360 Adaptive (APE)**: Spreads remaining goal proportionally across current realized capacity and causally estimated future capacity.
-
-## 3. Core Results
-
-| Strategy | Readiness Rate | vs. Fixed | Avg Shortfall | Violations | Early Liquidity Retained | Shock Recovery |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Fixed Weekly | ${strategies.fixed.fundingReadinessRatePct}% | 0.0 pp | ₹${strategies.fixed.avgShortfallInr} | ${strategies.fixed.affordabilityViolationRatePct}% | ${strategies.fixed.earlyLiquidityRetainedPct}% | ${strategies.fixed.shockRecoveryRatePct}% |
-| Reactive Catch-Up | ${strategies.catch_up.fundingReadinessRatePct}% | ${strategies.catch_up.readinessLiftVsFixedPp} pp | ₹${strategies.catch_up.avgShortfallInr} | ${strategies.catch_up.affordabilityViolationRatePct}% | ${strategies.catch_up.earlyLiquidityRetainedPct}% | ${strategies.catch_up.shockRecoveryRatePct}% |
-| Maximum Affordable | ${strategies.max_affordable.fundingReadinessRatePct}% | ${strategies.max_affordable.readinessLiftVsFixedPp} pp | ₹${strategies.max_affordable.avgShortfallInr} | ${strategies.max_affordable.affordabilityViolationRatePct}% | ${strategies.max_affordable.earlyLiquidityRetainedPct}% | ${strategies.max_affordable.shockRecoveryRatePct}% |
-| **Jeevan360 Adaptive** | **${strategies.adaptive.fundingReadinessRatePct}%** | **${strategies.adaptive.readinessLiftVsFixedPp} pp** | **₹${strategies.adaptive.avgShortfallInr}** | **${strategies.adaptive.affordabilityViolationRatePct}%** | **${strategies.adaptive.earlyLiquidityRetainedPct}%** | **${strategies.adaptive.shockRecoveryRatePct}%** |
-
-## 4. Early-Warning Signal Diagnostics (Adaptive)
-- **Average Warning Lead Time**: ${earlyWarning.avgLeadTimeWeeks} weeks before due date
-- **True Positives**: ${earlyWarning.truePositives} | **False-Positive Rate**: ${earlyWarning.falsePositiveRatePct}% | **Missed Shortfall Rate**: ${earlyWarning.missedShortfallRatePct}%
-
-## 5. Multi-Seed Sensitivity
-${multiSeedSensitivity
-  .map(
-    (s) =>
-      `- Seed \`${s.seed}\`: Fixed ${s.fixedReadyPct}% | Catch-Up ${s.catchUpReadyPct}% | Max Affordable ${s.maxAffordableReadyPct}% | Adaptive **${s.adaptiveReadyPct}%** (${s.adaptiveVsFixedPp >= 0 ? "+" : ""}${s.adaptiveVsFixedPp} pp vs Fixed)`
-  )
-  .join("\n")}
-
-## 6. Failure Scenarios & Limitations
-${failureScenarios
-  .map((f) => `- **${f.title}**: ${f.observation} *Why:* ${f.whyItHappens}`)
-  .join("\n")}
-- Projected funding readiness does **not** guarantee actual premium payment or policy persistency.
-- Synthetic income distributions are illustrative approximations, not empirical policyholder data.
-
-## 7. Proposed Real-World Validation Pilot (SBI Life)
-- **Design**: Randomized Controlled Trial (RCT) splitting consenting irregular-income policyholders into Control (existing reminders) vs. Treatment (Jeevan360 readiness planning + existing servicing).
-- **Governance**: Explicit informed consent, data minimization, zero forced deductions, and no alteration of policy contracts.
-- **Primary Outcomes**: Actual on-time premium payment rate, customer affordability/essential-expense stress survey, and 13th-month policy persistency.
-`;
+  return lines.join("\n");
 }

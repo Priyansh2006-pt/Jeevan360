@@ -4,29 +4,35 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
+  Calculator,
   CheckCircle2,
+  ClipboardList,
   Download,
   FileText,
   FlaskConical,
   Loader2,
   RefreshCw,
   ShieldCheck,
-  SlidersHorizontal,
+  Sliders,
 } from "lucide-react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
+  Cell,
   ResponsiveContainer,
+  Scatter,
+  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
+  ZAxis,
 } from "recharts";
 import {
   calculateBusinessImpact,
   DEFAULT_PIE_CONFIG,
   runPieExperiment,
+  STRATEGY_KEYS,
 } from "@/lib/pie/engine";
 import { OCCUPATION_LIST } from "@/lib/pie/generator";
 import {
@@ -34,64 +40,74 @@ import {
   buildPieResultsCsv,
 } from "@/lib/pie/report";
 import type {
-  BusinessImpactInputs,
   PieExperimentResult,
   PieOccupationFilter,
   PieSimulationConfig,
+  PieStrategyKey,
 } from "@/lib/pie/types";
-import { useWorkspace } from "@/components/workspace/workspace-context";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { formatInr } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const POP_PRESETS = [500, 2500, 5000, 10000];
+const STRATEGY_COLORS: Record<PieStrategyKey, string> = {
+  fixed: "#A8B5AF",
+  catch_up: "#8CA69B",
+  liquidity_first: "#D6B975",
+  balanced: "#103D30",
+  premium_priority: "#1F6E56",
+  max_affordable: "#071914",
+};
+
+function triggerDownload(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export function ImpactLabTab() {
-  const { lang } = useWorkspace();
-  const hi = lang === "hi";
-
   const [config, setConfig] = useState<PieSimulationConfig>(DEFAULT_PIE_CONFIG);
-  const [result, setResult] = useState<PieExperimentResult>(() =>
-    runPieExperiment({ ...DEFAULT_PIE_CONFIG, populationSize: 1000 })
-  );
-  const [isRunning, setIsRunning] = useState(false);
-
-  // Insurer Business Impact Calculator inputs
-  const [biz, setBiz] = useState<BusinessImpactInputs>({
-    eligiblePolicyholders: 10000,
-    avgAnnualPremiumInr: 7200,
-    baselineReadinessPct: 60,
-    readinessLiftPp: 10,
-    readinessToPaymentConversionPct: 50,
-    costPerInterventionInr: 120,
-    interventionReachPct: 25,
-  });
-
+  const [result, setResult] = useState<PieExperimentResult | null>(null);
+  const [isRunning, setIsRunning] = useState<boolean>(true);
   const workerRef = useRef<Worker | null>(null);
-  const reqIdRef = useRef(0);
+  const runIdRef = useRef<number>(0);
+
+  // Conservative Insurer Business Impact Calculator state (4-week cycle consistent by default)
+  const [eligiblePolicyholders, setEligiblePolicyholders] = useState(10_000);
+  const [cyclePremiumInr, setCyclePremiumInr] = useState(600);
+  const [cyclesPerYear, setCyclesPerYear] = useState(1);
+  const [baselineReadinessPct, setBaselineReadinessPct] = useState(15);
+  const [useSimulatedLift, setUseSimulatedLift] = useState(true);
+  const [compareBaselineKey, setCompareBaselineKey] = useState<
+    "fixed" | "liquidity_first" | "max_affordable"
+  >("fixed");
+  const [manualLiftPp, setManualLiftPp] = useState(20);
+  const [conversionPct, setConversionPct] = useState(55);
+  const [interventionCostInr, setInterventionCostInr] = useState(18);
+  const [interventionReachPct, setInterventionReachPct] = useState(40);
 
   useEffect(() => {
     try {
       const worker = new Worker(
-        new URL("@/workers/pie.worker.ts", import.meta.url)
+        new URL("@/workers/pie.worker.ts", import.meta.url),
+        { type: "module" }
       );
+      workerRef.current = worker;
       worker.onmessage = (
-        event: MessageEvent<{ requestId: number; result: PieExperimentResult }>
+        event: MessageEvent<{ id: number; result: PieExperimentResult }>
       ) => {
-        if (event.data.requestId === reqIdRef.current) {
+        if (event.data.id === runIdRef.current) {
           setResult(event.data.result);
           setIsRunning(false);
         }
       };
-      workerRef.current = worker;
+      worker.onerror = () => {
+        workerRef.current = null;
+      };
       return () => {
         worker.terminate();
         workerRef.current = null;
@@ -103,246 +119,266 @@ export function ImpactLabTab() {
   }, []);
 
   useEffect(() => {
-    const requestId = ++reqIdRef.current;
+    const id = ++runIdRef.current;
     setIsRunning(true);
-
     const timer = setTimeout(() => {
       if (workerRef.current) {
-        workerRef.current.postMessage({ requestId, config });
+        workerRef.current.postMessage({ id, config });
       } else {
         const res = runPieExperiment(config);
-        if (requestId === reqIdRef.current) {
+        if (id === runIdRef.current) {
           setResult(res);
           setIsRunning(false);
         }
       }
     }, 120);
-
     return () => clearTimeout(timer);
   }, [config]);
 
-  const bizOutput = useMemo(() => calculateBusinessImpact(biz), [biz]);
+  const simulatedLiftPp = useMemo(() => {
+    if (!result) return 20;
+    const bal = result.strategies.balanced;
+    if (compareBaselineKey === "fixed") return bal.readinessLiftVsFixedPp;
+    if (compareBaselineKey === "liquidity_first")
+      return bal.readinessLiftVsLegacyApePp;
+    return bal.readinessDiffVsMaxAffordablePp;
+  }, [result, compareBaselineKey]);
 
-  const strategyChartData = useMemo(() => {
-    const order = ["fixed", "catch_up", "max_affordable", "adaptive"] as const;
-    return order.map((k) => {
-      const s = result.strategies[k];
-      return {
-        name:
-          k === "fixed"
-            ? "Fixed"
-            : k === "catch_up"
-              ? "Catch-Up"
-              : k === "max_affordable"
-                ? "Max Affordable"
-                : "Jeevan360 APE",
-        Readiness: s.fundingReadinessRatePct,
-        EarlyLiquidity: s.earlyLiquidityRetainedPct,
-      };
-    });
-  }, [result]);
+  const activeLiftPp = useSimulatedLift ? simulatedLiftPp : manualLiftPp;
 
-  const distChartData = useMemo(() => {
-    return result.strategies.adaptive.readinessDistribution.map((b, idx) => ({
-      bucket: b.bucket,
-      Fixed: result.strategies.fixed.readinessDistribution[idx]?.pct ?? 0,
-      Adaptive: b.pct,
+  const businessImpact = useMemo(
+    () =>
+      calculateBusinessImpact({
+        eligiblePolicyholders,
+        cyclePremiumInr,
+        cyclesPerYear,
+        baselineReadinessPct,
+        readinessLiftPp: activeLiftPp,
+        readinessToPaymentConversionPct: conversionPct,
+        costPerInterventionInr: interventionCostInr,
+        interventionReachPct,
+      }),
+    [
+      eligiblePolicyholders,
+      cyclePremiumInr,
+      cyclesPerYear,
+      baselineReadinessPct,
+      activeLiftPp,
+      conversionPct,
+      interventionCostInr,
+      interventionReachPct,
+    ]
+  );
+
+  const strategyBarData = useMemo(() => {
+    if (!result) return [];
+    return STRATEGY_KEYS.map((key) => ({
+      key,
+      name: result.strategies[key].shortLabel,
+      readiness: result.strategies[key].fundingReadinessRatePct,
+      earlyLiquidity: result.strategies[key].earlyLiquidityRetainedPct,
+      shortfall: result.strategies[key].avgShortfallInr,
     }));
   }, [result]);
 
-  function downloadFile(content: string, filename: string, mime: string) {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const tradeOffScatterData = useMemo(() => {
+    if (!result) return [];
+    return STRATEGY_KEYS.map((key) => ({
+      key,
+      name: result.strategies[key].label,
+      shortLabel: result.strategies[key].shortLabel,
+      earlyLiquidity: result.strategies[key].earlyLiquidityRetainedPct,
+      readiness: result.strategies[key].fundingReadinessRatePct,
+      shortfall: result.strategies[key].avgShortfallInr,
+    }));
+  }, [result]);
+
+  function handleExportCsv() {
+    if (!result) return;
+    triggerDownload(
+      `jeevan360-ape3-pie-seed-${result.config.seed}-n${result.totalSimulated}.csv`,
+      buildPieResultsCsv(result),
+      "text/csv;charset=utf-8"
+    );
   }
 
-  const adaptive = result.strategies.adaptive;
-  const fixed = result.strategies.fixed;
-  const maxAff = result.strategies.max_affordable;
+  function handleExportReport() {
+    if (!result) return;
+    triggerDownload(
+      `jeevan360-ape3-methodology-seed-${result.config.seed}.md`,
+      buildMethodologyReportMarkdown(result),
+      "text/markdown;charset=utf-8"
+    );
+  }
 
   return (
-    <section aria-label="Protection Impact Lab" className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-[0.16em] uppercase text-[#9C7D36]">
-            <FlaskConical className="w-3.5 h-3.5" />
-            {hi
-              ? "सिंथेटिक शोध एवं बेंचमार्क प्रयोगशाला"
-              : "Reproducible Research & Benchmark Engine"}
+    <section
+      aria-label="Protection Impact Lab"
+      className="space-y-6 pb-8"
+    >
+      {/* Header Banner */}
+      <div className="rounded-3xl bg-[#071914] text-[#F5F2E9] p-6 sm:p-8 border border-white/10">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-2 max-w-3xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#D6B975]/35 bg-[#D6B975]/12 px-3 py-1 text-[11px] font-mono font-semibold text-[#D6B975] uppercase tracking-wider">
+              <FlaskConical className="w-3.5 h-3.5" />
+              APE 3.0 · Protection Impact Lab · 6-Strategy Causal Engine
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
+              Reproducible Synthetic Evidence for Risk-Aware Adaptive Protection
+            </h1>
+            <p className="text-xs sm:text-sm text-[#BDD3C8] leading-relaxed">
+              Evaluates up to <strong>10,000</strong> fictional policyholders off the main
+              thread using identical realized incomes, expenses, deadlines, and shocks with{" "}
+              <strong>zero future-data leakage</strong>. Compares Legacy APE against APE 3.0
+              Balanced Protection, Premium Priority, Fixed, Catch-Up, and Maximum Affordable.
+            </p>
           </div>
-          <h1 className="font-display text-3xl sm:text-[38px] font-semibold tracking-[-0.03em] leading-tight text-[#071914] mt-1">
-            {hi ? "प्रोटेक्शन इम्पैक्ट लैब" : "Protection Impact Lab"}
-          </h1>
-          <p className="text-sm text-[#52615B] mt-1 max-w-2xl leading-relaxed">
-            {hi
-              ? "10,000 तक काल्पनिक पॉलिसीधारकों पर 4 बचत रणनीतियों का निष्पक्ष, शून्य-लीकेज (zero-leakage) सिमुलेशन।"
-              : "Fair, zero-future-leakage sequential benchmarking of four premium-funding strategies across up to 10,000 fictional irregular-income policyholders."}
-          </p>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportCsv}
+              disabled={!result}
+              className="border-white/20 bg-white/8 text-[#F5F2E9] hover:bg-white/15"
+            >
+              <Download className="w-3.5 h-3.5 mr-1.5 text-[#D6B975]" />
+              Export CSV
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportReport}
+              disabled={!result}
+              className="border-[#D6B975]/40 bg-[#D6B975]/15 text-[#F4DFB0] hover:bg-[#D6B975]/25"
+            >
+              <FileText className="w-3.5 h-3.5 mr-1.5 text-[#D6B975]" />
+              Methodology Report (.md)
+            </Button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            variant="outline"
-            className="rounded-xl"
-            onClick={() =>
-              downloadFile(
-                buildPieResultsCsv(result),
-                `Jeevan360_PIE_seed_${result.config.seed}.csv`,
-                "text/csv;charset=utf-8"
-              )
-            }
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </Button>
-          <Button
-            variant="default"
-            className="rounded-xl bg-[#071914] hover:bg-[#103D30] text-[#F5F2E9] border-0"
-            onClick={() =>
-              downloadFile(
-                buildMethodologyReportMarkdown(result),
-                `Jeevan360_PIE_Methodology_seed_${result.config.seed}.md`,
-                "text/markdown;charset=utf-8"
-              )
-            }
-          >
-            <FileText className="w-3.5 h-3.5 text-[#D6B975]" />
-            Methodology Report (.md)
-          </Button>
+        <div className="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#9EC0B1]">
+          <span>
+            <strong>Research Integrity:</strong> Synthetic data only. Zero simulated cap
+            violations do not prove real-world affordability. Readiness is not proven policy
+            persistency.
+          </span>
+          <span className="font-mono text-[#D6B975]">
+            {isRunning ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Simulating in Web Worker…
+              </span>
+            ) : result ? (
+              `N = ${result.totalSimulated.toLocaleString("en-IN")} · Seed ${result.config.seed} · ${result.runtimeMs} ms`
+            ) : null}
+          </span>
         </div>
-      </div>
-
-      {/* Scientific Integrity Banner */}
-      <div className="rounded-2xl border border-[#DFD2B2] bg-[#F3ECDA] px-4 py-3 text-xs text-[#071914] leading-relaxed flex flex-wrap items-center justify-between gap-2">
-        <span>
-          <strong>Research Integrity Notice:</strong> Synthetic simulation using
-          seeded PRNG (<code>seed={result.config.seed}</code>). Projected funding
-          readiness is <strong>not</strong> equivalent to actual premium payment
-          or proven policy persistency.
-        </span>
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#103D30] font-semibold">
-          {isRunning ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Simulating in Worker...
-            </>
-          ) : (
-            <>
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {result.totalSimulated.toLocaleString("en-IN")} agents ·{" "}
-              {result.runtimeMs}ms
-            </>
-          )}
-        </span>
       </div>
 
       {/* Experiment Controls */}
-      <Card className="bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#071914]">
-            <SlidersHorizontal className="w-4 h-4 text-[#103D30]" />
-            <span>Experiment Parameters</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-[#52615B] font-semibold">
-              Population:
-            </span>
-            {POP_PRESETS.map((n) => (
-              <button
-                key={n}
+      <Card className="bg-white border-[#E2DDD0]">
+        <CardHeader className="pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Sliders className="w-4 h-4 text-[#103D30]" />
+                Experiment Controls
+              </CardTitle>
+              <CardDescription>
+                Adjust population, random seed, volatility, shock probability, premium scale, or
+                cap. Preset button runs the exact 10,000-agent verification benchmark.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
                 type="button"
+                size="sm"
+                variant="outline"
                 onClick={() =>
-                  setConfig((c) => ({ ...c, populationSize: n }))
+                  setConfig({
+                    populationSize: 10_000,
+                    seed: 202603,
+                    occupationFilter: "all",
+                    volatilityScale: 1.0,
+                    shockProbability: 0.14,
+                    premiumMultiplier: 1.0,
+                    contributionCapPct: 30,
+                    weeksPerCycle: 4,
+                  })
                 }
-                className={cn(
-                  "rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors cursor-pointer",
-                  config.populationSize === n
-                    ? "bg-[#071914] text-[#D6B975]"
-                    : "bg-[#F5F2E9] text-[#52615B] hover:bg-[#EAE5D9]"
-                )}
               >
-                {n.toLocaleString("en-IN")}
-              </button>
-            ))}
-
-            <div className="flex items-center gap-1.5 ml-2">
-              <span className="text-[11px] text-[#52615B] font-semibold">
-                Seed:
-              </span>
-              <Input
-                type="number"
-                value={config.seed}
-                onChange={(e) =>
-                  setConfig((c) => ({
-                    ...c,
-                    seed: Math.max(1, Math.floor(Number(e.target.value) || 1)),
-                  }))
-                }
-                className="w-24 h-8 font-mono text-xs rounded-lg"
-              />
-              <button
+                10,000 Baseline Benchmark
+              </Button>
+              <Button
                 type="button"
-                title="Randomize seed"
+                size="sm"
+                variant="outline"
                 onClick={() =>
-                  setConfig((c) => ({
-                    ...c,
-                    seed: Math.floor(100000 + Math.random() * 899999),
-                  }))
+                  setConfig({
+                    populationSize: 10_000,
+                    seed: 982135,
+                    occupationFilter: "all",
+                    volatilityScale: 1.5,
+                    shockProbability: 0.3,
+                    premiumMultiplier: 1.0,
+                    contributionCapPct: 30,
+                    weeksPerCycle: 4,
+                  })
                 }
-                className="h-8 w-8 rounded-lg border border-[#E2DDD0] bg-[#FBF9F4] hover:bg-[#F5F2E9] grid place-items-center text-[#071914] cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
+                High-Stress (30% Shock)
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setConfig(DEFAULT_PIE_CONFIG)}
+              >
+                <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                Reset
+              </Button>
             </div>
           </div>
-        </div>
+        </CardHeader>
 
-        {/* Occupation Filter */}
-        <div className="flex flex-wrap gap-1.5 pb-4 mb-4 border-b border-[#E2DDD0]">
-          {(
-            [
-              { key: "all", label: "All Occupations" },
-              ...OCCUPATION_LIST.map((o) => ({ key: o.key, label: o.label })),
-            ] as { key: PieOccupationFilter; label: string }[]
-          ).map((occ) => (
-            <button
-              key={occ.key}
-              type="button"
-              onClick={() =>
-                setConfig((c) => ({ ...c, occupationFilter: occ.key }))
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 px-6 pb-6 text-xs">
+          <label className="space-y-1.5">
+            <div className="flex justify-between font-medium text-[#071914]">
+              <span>Population Size</span>
+              <span className="font-mono text-[#103D30]">
+                {config.populationSize.toLocaleString("en-IN")}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={500}
+              max={10000}
+              step={500}
+              value={config.populationSize}
+              onChange={(e) =>
+                setConfig((c) => ({
+                  ...c,
+                  populationSize: Number(e.target.value),
+                }))
               }
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
-                config.occupationFilter === occ.key
-                  ? "bg-[#103D30] text-[#F5F2E9]"
-                  : "bg-[#F5F2E9] text-[#52615B] hover:bg-[#EAE5D9]"
-              )}
-            >
-              {occ.label}
-            </button>
-          ))}
-        </div>
+              className="w-full accent-[#103D30]"
+            />
+          </label>
 
-        {/* 4 Parameter Sliders */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 text-xs">
-          <label className="block">
-            <div className="flex justify-between font-semibold text-[#52615B] mb-1.5">
-              <span>Income volatility</span>
-              <span className="font-mono text-[#071914]">
-                {config.volatilityScale.toFixed(1)}×
+          <label className="space-y-1.5">
+            <div className="flex justify-between font-medium text-[#071914]">
+              <span>Volatility Scale</span>
+              <span className="font-mono text-[#103D30]">
+                {config.volatilityScale.toFixed(2)}×
               </span>
             </div>
             <input
               type="range"
               min={0.5}
               max={2.0}
-              step={0.1}
+              step={0.05}
               value={config.volatilityScale}
               onChange={(e) =>
                 setConfig((c) => ({
@@ -350,14 +386,14 @@ export function ImpactLabTab() {
                   volatilityScale: Number(e.target.value),
                 }))
               }
-              className="w-full"
+              className="w-full accent-[#103D30]"
             />
           </label>
 
-          <label className="block">
-            <div className="flex justify-between font-semibold text-[#52615B] mb-1.5">
-              <span>Weekly shock prob.</span>
-              <span className="font-mono text-[#071914]">
+          <label className="space-y-1.5">
+            <div className="flex justify-between font-medium text-[#071914]">
+              <span>Weekly Shock Probability</span>
+              <span className="font-mono text-[#103D30]">
                 {Math.round(config.shockProbability * 100)}%
               </span>
             </div>
@@ -365,7 +401,7 @@ export function ImpactLabTab() {
               type="range"
               min={0}
               max={0.45}
-              step={0.05}
+              step={0.01}
               value={config.shockProbability}
               onChange={(e) =>
                 setConfig((c) => ({
@@ -373,37 +409,14 @@ export function ImpactLabTab() {
                   shockProbability: Number(e.target.value),
                 }))
               }
-              className="w-full"
+              className="w-full accent-[#103D30]"
             />
           </label>
 
-          <label className="block">
-            <div className="flex justify-between font-semibold text-[#52615B] mb-1.5">
-              <span>Premium scale</span>
-              <span className="font-mono text-[#071914]">
-                {config.premiumMultiplier.toFixed(1)}×
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0.5}
-              max={2.0}
-              step={0.1}
-              value={config.premiumMultiplier}
-              onChange={(e) =>
-                setConfig((c) => ({
-                  ...c,
-                  premiumMultiplier: Number(e.target.value),
-                }))
-              }
-              className="w-full"
-            />
-          </label>
-
-          <label className="block">
-            <div className="flex justify-between font-semibold text-[#52615B] mb-1.5">
-              <span>Contribution cap</span>
-              <span className="font-mono text-[#071914]">
+          <label className="space-y-1.5">
+            <div className="flex justify-between font-medium text-[#071914]">
+              <span>Contribution Cap</span>
+              <span className="font-mono text-[#103D30]">
                 {config.contributionCapPct}%
               </span>
             </div>
@@ -419,608 +432,892 @@ export function ImpactLabTab() {
                   contributionCapPct: Number(e.target.value),
                 }))
               }
-              className="w-full"
+              className="w-full accent-[#103D30]"
             />
           </label>
+
+          <label className="space-y-1.5">
+            <div className="flex justify-between font-medium text-[#071914]">
+              <span>Premium Multiplier</span>
+              <span className="font-mono text-[#103D30]">
+                {config.premiumMultiplier.toFixed(2)}×
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.6}
+              max={1.8}
+              step={0.1}
+              value={config.premiumMultiplier}
+              onChange={(e) =>
+                setConfig((c) => ({
+                  ...c,
+                  premiumMultiplier: Number(e.target.value),
+                }))
+              }
+              className="w-full accent-[#103D30]"
+            />
+          </label>
+
+          <label className="space-y-1.5">
+            <span className="block font-medium text-[#071914]">
+              Occupation Cohort
+            </span>
+            <select
+              value={config.occupationFilter}
+              onChange={(e) =>
+                setConfig((c) => ({
+                  ...c,
+                  occupationFilter: e.target.value as PieOccupationFilter,
+                }))
+              }
+              className="w-full rounded-xl border border-[#E2DDD0] bg-[#FBF9F4] px-3 py-1.5 text-xs font-medium text-[#071914]"
+            >
+              <option value="all">All 5 Occupations</option>
+              {OCCUPATION_LIST.map((occ) => (
+                <option key={occ.key} value={occ.key}>
+                  {occ.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="space-y-1.5">
+            <span className="block font-medium text-[#071914]">
+              Random Seed (Reproducible)
+            </span>
+            <input
+              type="number"
+              value={config.seed}
+              onChange={(e) =>
+                setConfig((c) => ({
+                  ...c,
+                  seed: Math.max(1, Math.floor(Number(e.target.value) || 202603)),
+                }))
+              }
+              className="w-full rounded-xl border border-[#E2DDD0] bg-[#FBF9F4] px-3 py-1.5 font-mono text-xs text-[#071914]"
+            />
+          </label>
+
+          <div className="rounded-xl bg-[#F5F2E9] border border-[#E2DDD0] px-3 py-2 flex flex-col justify-center">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[#52615B]">
+              Shocked Policyholders
+            </span>
+            <strong className="font-mono text-sm text-[#071914] mt-0.5">
+              {result
+                ? `${result.shockedCount.toLocaleString("en-IN")} (${((result.shockedCount / Math.max(1, result.totalSimulated)) * 100).toFixed(1)}%)`
+                : "—"}
+            </strong>
+          </div>
         </div>
       </Card>
 
-      {/* Top 4 Executive Summary Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-[#071914] text-[#F5F2E9] p-5">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-[#90B3A5] block">
-            Jeevan360 APE Readiness
-          </span>
-          <strong className="font-mono text-3xl font-bold text-[#92E6BC] block mt-2 tabular-nums">
-            {adaptive.fundingReadinessRatePct}%
-          </strong>
-          <span className="text-[11px] text-[#D6B975]">
-            {adaptive.readinessLiftVsFixedPp >= 0 ? "+" : ""}
-            {adaptive.readinessLiftVsFixedPp} pp vs. Fixed ({fixed.fundingReadinessRatePct}%)
-          </span>
-        </div>
-
-        <div className="rounded-2xl border border-[#E2DDD0] bg-white p-5">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-[#52615B] block">
-            Affordability Violations
-          </span>
-          <strong className="font-mono text-3xl font-bold text-[#103D30] block mt-2 tabular-nums">
-            {adaptive.affordabilityViolationRatePct}%
-          </strong>
-          <span className="text-[11px] text-[#52615B]">
-            0 violations across {(result.totalSimulated * result.config.weeksPerCycle).toLocaleString("en-IN")} weekly checks
-          </span>
-        </div>
-
-        <div className="rounded-2xl border border-[#E2DDD0] bg-white p-5">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-[#52615B] block">
-            Early Liquidity Retained
-          </span>
-          <strong className="font-mono text-3xl font-bold text-[#071914] block mt-2 tabular-nums">
-            {adaptive.earlyLiquidityRetainedPct}%
-          </strong>
-          <span className="text-[11px] text-[#103D30]">
-            vs. {maxAff.earlyLiquidityRetainedPct}% under Max Affordable
-          </span>
-        </div>
-
-        <div className="rounded-2xl border border-[#E2DDD0] bg-white p-5">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-[#52615B] block">
-            Early Warning Lead Time
-          </span>
-          <strong className="font-mono text-3xl font-bold text-[#9C7D36] block mt-2 tabular-nums">
-            {result.earlyWarning.avgLeadTimeWeeks} wks
-          </strong>
-          <span className="text-[11px] text-[#52615B]">
-            FP: {result.earlyWarning.falsePositiveRatePct}% · Missed: {result.earlyWarning.missedShortfallRatePct}%
-          </span>
-        </div>
-      </div>
-
-      {/* Charts: 4-Strategy Trade-Off + Readiness Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="bg-white">
-          <CardHeader>
-            <div>
-              <CardTitle>Readiness vs. Early Liquidity Trade-Off</CardTitle>
-              <CardDescription>
-                Shows why Jeevan360 balances readiness lift against preserving
-                early-cycle customer liquidity.
-              </CardDescription>
+      {result && (
+        <>
+          {/* Headline KPI Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl bg-[#071914] text-[#F5F2E9] p-5 border border-white/10">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#8FB2A3]">
+                Balanced Protection (APE 3.0)
+              </span>
+              <strong className="block font-mono text-2xl sm:text-3xl font-bold text-[#92E6BC] mt-1">
+                {result.strategies.balanced.fundingReadinessRatePct}%
+              </strong>
+              <span className="text-[11px] text-[#BDD3C8]">
+                +{result.strategies.balanced.readinessLiftVsLegacyApePp} pp vs. Legacy APE · +
+                {result.strategies.balanced.readinessLiftVsFixedPp} pp vs. Fixed
+              </span>
             </div>
-          </CardHeader>
-          <div className="w-full h-[250px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={strategyChartData}
-                margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="#e2ddd0"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fill: "#52615b", fontSize: 11 }}
-                  axisLine={{ stroke: "#e2ddd0" }}
-                  tickLine={false}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  tick={{ fill: "#52615b", fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `${v}%`}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#ffffff",
-                    border: "1px solid #e2ddd0",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                  }}
-                  formatter={(v: number) => [`${v}%`, ""]}
-                />
-                <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar
-                  dataKey="Readiness"
-                  name="Funding Readiness (%)"
-                  fill="#103D30"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={32}
-                  isAnimationActive={false}
-                />
-                <Bar
-                  dataKey="EarlyLiquidity"
-                  name="Early Liquidity Retained (%)"
-                  fill="#D6B975"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={32}
-                  isAnimationActive={false}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
 
-        <Card className="bg-white">
-          <CardHeader>
-            <div>
-              <CardTitle>Premium Readiness Distribution</CardTitle>
-              <CardDescription>
-                Share of synthetic policyholders across funding completion bands
-                (Fixed vs. Jeevan360 Adaptive).
-              </CardDescription>
+            <div className="rounded-2xl bg-white p-5 border border-[#E2DDD0]">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#52615B]">
+                Premium Priority (APE 3.0)
+              </span>
+              <strong className="block font-mono text-2xl sm:text-3xl font-bold text-[#103D30] mt-1">
+                {result.strategies.premium_priority.fundingReadinessRatePct}%
+              </strong>
+              <span className="text-[11px] text-[#52615B]">
+                Avg shortfall ₹{result.strategies.premium_priority.avgShortfallInr} vs. ₹
+                {result.strategies.liquidity_first.avgShortfallInr} Legacy
+              </span>
             </div>
-          </CardHeader>
-          <div className="w-full h-[250px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={distChartData}
-                margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="#e2ddd0"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="bucket"
-                  tick={{ fill: "#52615b", fontSize: 11 }}
-                  axisLine={{ stroke: "#e2ddd0" }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "#52615b", fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `${v}%`}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#ffffff",
-                    border: "1px solid #e2ddd0",
-                    borderRadius: "10px",
-                    fontSize: "12px",
-                  }}
-                  formatter={(v: number) => [`${v}%`, ""]}
-                />
-                <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar
-                  dataKey="Fixed"
-                  fill="#B4B8B4"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={28}
-                  isAnimationActive={false}
-                />
-                <Bar
-                  dataKey="Adaptive"
-                  name="Jeevan360 APE"
-                  fill="#103D30"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={28}
-                  isAnimationActive={false}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
 
-      {/* Four-Strategy Scientific Benchmark Table */}
-      <Card className="bg-white">
-        <CardHeader>
-          <div>
-            <CardTitle>Four-Strategy Causal Benchmark</CardTitle>
-            <CardDescription>
-              All strategies face identical realized shocks and have zero access
-              to future weeks.
-            </CardDescription>
+            <div className="rounded-2xl bg-white p-5 border border-[#E2DDD0]">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#52615B]">
+                Early Liquidity Retained (W1–2)
+              </span>
+              <strong className="block font-mono text-2xl sm:text-3xl font-bold text-[#071914] mt-1">
+                {result.strategies.balanced.earlyLiquidityRetainedPct}%
+              </strong>
+              <span className="text-[11px] text-[#52615B]">
+                Balanced vs. {result.strategies.max_affordable.earlyLiquidityRetainedPct}% Max
+                Affordable
+              </span>
+            </div>
+
+            <div className="rounded-2xl bg-white p-5 border border-[#E2DDD0]">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#52615B]">
+                Simulated Cap Violations
+              </span>
+              <strong className="block font-mono text-2xl sm:text-3xl font-bold text-[#103D30] mt-1">
+                {result.strategies.balanced.affordabilityViolationRatePct}%
+              </strong>
+              <span className="text-[11px] text-[#52615B]">
+                0 of {(result.totalSimulated * result.config.weeksPerCycle).toLocaleString("en-IN")}{" "}
+                agent-weeks (model cap only)
+              </span>
+            </div>
           </div>
-        </CardHeader>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse whitespace-nowrap">
-            <thead>
-              <tr className="border-b border-[#E2DDD0] text-[10px] uppercase tracking-wider text-[#52615B]">
-                <th className="py-2.5 pr-3">Strategy</th>
-                <th className="py-2.5 px-2 text-right">Readiness</th>
-                <th className="py-2.5 px-2 text-right">vs. Fixed</th>
-                <th className="py-2.5 px-2 text-right">Avg Shortfall</th>
-                <th className="py-2.5 px-2 text-right">Violations</th>
-                <th className="py-2.5 px-2 text-right">Liquidity Retained</th>
-                <th className="py-2.5 px-2 text-right">Early Liquidity</th>
-                <th className="py-2.5 px-2 text-right">Weekly Burden</th>
-                <th className="py-2.5 pl-2 text-right">Shock Recovery</th>
-              </tr>
-            </thead>
-            <tbody className="font-mono tabular-nums">
-              {(["fixed", "catch_up", "max_affordable", "adaptive"] as const).map(
-                (k) => {
-                  const s = result.strategies[k];
-                  const isApe = k === "adaptive";
-                  return (
-                    <tr
-                      key={k}
-                      className={cn(
-                        "border-b border-[#E2DDD0] last:border-b-0",
-                        isApe && "bg-[#E6F2EC]/60 font-semibold"
-                      )}
+
+          {/* Charts: 6-Strategy Readiness Bar + Liquidity-Readiness Trade-Off Frontier */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card className="bg-white border-[#E2DDD0]">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <BarChart3 className="w-4 h-4 text-[#103D30]" />
+                  Six-Strategy Funding Readiness Comparison
+                </CardTitle>
+                <CardDescription>
+                  Share of synthetic policyholders reaching 100% of premium target by due date
+                  under identical shocks and zero future-data leakage.
+                </CardDescription>
+              </CardHeader>
+              <div className="px-4 pb-5 h-[270px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={strategyBarData}
+                    margin={{ top: 10, right: 12, left: -12, bottom: 20 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EAE5D9" />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fontSize: 10, fill: "#52615B" }}
+                      interval={0}
+                      angle={-15}
+                      textAnchor="end"
+                    />
+                    <YAxis
+                      domain={[0, 100]}
+                      tick={{ fontSize: 11, fill: "#52615B" }}
+                      unit="%"
+                    />
+                    <Tooltip
+                      formatter={(val: number) => [`${val}%`, "Funding Readiness"]}
+                    />
+                    <Bar
+                      dataKey="readiness"
+                      radius={[8, 8, 0, 0]}
+                      isAnimationActive={false}
                     >
-                      <td className="py-3 pr-3 font-sans font-bold text-[#071914]">
-                        {s.label}
+                      {strategyBarData.map((entry) => (
+                        <Cell
+                          key={entry.key}
+                          fill={STRATEGY_COLORS[entry.key]}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+
+            <Card className="bg-white border-[#E2DDD0]">
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Liquidity–Readiness Trade-Off Frontier
+                </CardTitle>
+                <CardDescription>
+                  Early-cycle disposable liquidity retained (Weeks 1–2, X-axis) vs. Due-date
+                  funding readiness (Y-axis). Illustrates why APE 3.0 exposes preference modes.
+                </CardDescription>
+              </CardHeader>
+              <div className="px-4 pb-5 h-[270px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ top: 12, right: 20, left: -10, bottom: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EAE5D9" />
+                    <XAxis
+                      type="number"
+                      dataKey="earlyLiquidity"
+                      name="Early Liquidity Retained"
+                      domain={["dataMin - 2", "dataMax + 2"]}
+                      unit="%"
+                      tick={{ fontSize: 11, fill: "#52615B" }}
+                    />
+                    <YAxis
+                      type="number"
+                      dataKey="readiness"
+                      name="Funding Readiness"
+                      domain={[0, 100]}
+                      unit="%"
+                      tick={{ fontSize: 11, fill: "#52615B" }}
+                    />
+                    <ZAxis range={[90, 90]} />
+                    <Tooltip
+                      cursor={{ strokeDasharray: "3 3" }}
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const d = payload[0].payload as {
+                          name: string;
+                          readiness: number;
+                          earlyLiquidity: number;
+                          shortfall: number;
+                        };
+                        return (
+                          <div className="rounded-xl border border-[#E2DDD0] bg-white px-3 py-2 text-xs shadow-sm">
+                            <div className="font-semibold text-[#071914]">{d.name}</div>
+                            <div className="font-mono text-[#103D30] mt-1">
+                              Readiness: {d.readiness}%
+                            </div>
+                            <div className="font-mono text-[#52615B]">
+                              Early liquidity (W1–2): {d.earlyLiquidity}%
+                            </div>
+                            <div className="font-mono text-[#52615B]">
+                              Avg shortfall: ₹{d.shortfall}
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Scatter
+                      data={tradeOffScatterData}
+                      isAnimationActive={false}
+                    >
+                      {tradeOffScatterData.map((entry) => (
+                        <Cell
+                          key={entry.key}
+                          fill={STRATEGY_COLORS[entry.key]}
+                        />
+                      ))}
+                    </Scatter>
+                  </ScatterChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+          </div>
+
+          {/* Complete 6-Strategy Scientific Benchmark Table */}
+          <Card className="bg-white border-[#E2DDD0]">
+            <CardHeader>
+              <CardTitle className="text-base">
+                Six-Strategy Causal Benchmark Table
+              </CardTitle>
+              <CardDescription>
+                All six strategies share identical realized incomes, essential expenses,
+                buffers, and financial shocks.
+              </CardDescription>
+            </CardHeader>
+            <div className="px-6 pb-6 overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2DDD0] text-[10px] font-mono uppercase tracking-wider text-[#52615B]">
+                    <th className="py-2.5 pr-3">Strategy</th>
+                    <th className="py-2.5 px-2 text-right">Readiness</th>
+                    <th className="py-2.5 px-2 text-right">vs. Legacy APE</th>
+                    <th className="py-2.5 px-2 text-right">Avg Shortfall</th>
+                    <th className="py-2.5 px-2 text-right">Early Liq. (W1–2)</th>
+                    <th className="py-2.5 px-2 text-right">Shock Recovery</th>
+                    <th className="py-2.5 pl-2 text-right">Cap Violations</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0ECE2]">
+                  {STRATEGY_KEYS.map((key) => {
+                    const s = result.strategies[key];
+                    const highlight = key === "balanced";
+                    return (
+                      <tr
+                        key={key}
+                        className={cn(
+                          highlight && "bg-[#F5F2E9]/85 font-semibold"
+                        )}
+                      >
+                        <td className="py-2.5 pr-3 text-[#071914] flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: STRATEGY_COLORS[key] }}
+                          />
+                          <span>{s.label}</span>
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-[#071914]">
+                          {s.fundingReadinessRatePct}%
+                        </td>
+                        <td
+                          className={cn(
+                            "py-2.5 px-2 text-right font-mono",
+                            s.readinessLiftVsLegacyApePp > 0
+                              ? "text-[#103D30]"
+                              : s.readinessLiftVsLegacyApePp < 0
+                              ? "text-[#9F3C28]"
+                              : "text-[#52615B]"
+                          )}
+                        >
+                          {s.readinessLiftVsLegacyApePp > 0 ? "+" : ""}
+                          {s.readinessLiftVsLegacyApePp} pp
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono">
+                          ₹{s.avgShortfallInr}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono">
+                          {s.earlyLiquidityRetainedPct}%
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono">
+                          {s.shockRecoveryRatePct}%
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-[#103D30]">
+                          {s.affordabilityViolationRatePct}%
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {/* Causal Early Warning Intelligence + Event-Level Attribution */}
+          <Card className="bg-white border-[#E2DDD0]">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ShieldCheck className="w-4 h-4 text-[#103D30]" />
+                Causal Early-Warning Intelligence (Model-Based &amp; Uncalibrated)
+              </CardTitle>
+              <CardDescription>
+                Evaluated on Balanced Protection using a separate causal 3-state scenario
+                estimator. Probability outputs are model-based and uncalibrated against real
+                customer payment data; sudden future shocks cannot be guaranteed predictable.
+              </CardDescription>
+            </CardHeader>
+            <div className="px-6 pb-6 space-y-4">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#E2DDD0] text-[10px] font-mono uppercase tracking-wider text-[#52615B]">
+                      <th className="py-2 pr-3">Model Risk Threshold</th>
+                      <th className="py-2 px-2 text-right">Precision</th>
+                      <th className="py-2 px-2 text-right">Recall</th>
+                      <th className="py-2 px-2 text-right">False-Positive Rate</th>
+                      <th className="py-2 px-2 text-right">Missed Shortfall Rate</th>
+                      <th className="py-2 pl-2 text-right">Avg Lead Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F0ECE2]">
+                    {result.earlyWarning.thresholdComparisons.map((th) => {
+                      const active =
+                        th.thresholdPct === result.earlyWarning.activeThresholdPct;
+                      return (
+                        <tr
+                          key={th.thresholdPct}
+                          className={cn(active && "bg-[#F5F2E9]/85 font-semibold")}
+                        >
+                          <td className="py-2 pr-3 font-mono text-[#071914]">
+                            &ge; {th.thresholdPct}%{" "}
+                            {active && (
+                              <span className="ml-1 text-[10px] text-[#9C7D36]">
+                                (active)
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono">
+                            {th.precisionPct}%
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono text-[#103D30]">
+                            {th.recallPct}%
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono">
+                            {th.falsePositiveRatePct}%
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono">
+                            {th.missedShortfallRatePct}%
+                          </td>
+                          <td className="py-2 pl-2 text-right font-mono">
+                            {th.avgLeadTimeWeeks} wks
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="rounded-xl bg-[#FBF9F4] border border-[#E2DDD0] p-4 text-xs">
+                <div className="font-semibold text-[#071914] mb-1.5">
+                  Event-Level Attribution of Missed Shortfalls (at &ge;
+                  {result.earlyWarning.activeThresholdPct}% threshold ·{" "}
+                  {result.earlyWarning.missedShortfalls} missed cases)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-[11px]">
+                  <div>
+                    <span className="text-[#52615B] block">Final-week shock</span>
+                    <strong className="text-[#071914]">
+                      {result.earlyWarning.missedAttribution.finalWeekShockCount} (
+                      {result.earlyWarning.missedAttribution.finalWeekShockSharePct}%)
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#52615B] block">Mid-cycle shock</span>
+                    <strong className="text-[#071914]">
+                      {result.earlyWarning.missedAttribution.midCycleShockCount} (
+                      {result.earlyWarning.missedAttribution.midCycleShockSharePct}%)
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[#52615B] block">
+                      Gradual capacity erosion
+                    </span>
+                    <strong className="text-[#071914]">
+                      {
+                        result.earlyWarning.missedAttribution
+                          .gradualCapacityErosionCount
+                      }{" "}
+                      (
+                      {
+                        result.earlyWarning.missedAttribution
+                          .gradualCapacityErosionSharePct
+                      }
+                      %)
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          {/* Multi-Seed Sensitivity & Stress Regimes */}
+          <Card className="bg-white border-[#E2DDD0]">
+            <CardHeader>
+              <CardTitle className="text-base">
+                Multi-Seed Sensitivity &amp; Stress-Regime Validation
+              </CardTitle>
+              <CardDescription>
+                Verifies stability across independent random seeds plus High-Stress (30% shock,
+                1.5× volatility) and Lower-Stress (5% shock, 0.75× volatility) regimes.
+              </CardDescription>
+            </CardHeader>
+            <div className="px-6 pb-6 overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E2DDD0] text-[10px] font-mono uppercase tracking-wider text-[#52615B]">
+                    <th className="py-2 pr-3">Experiment / Seed</th>
+                    <th className="py-2 px-2 text-right">Fixed</th>
+                    <th className="py-2 px-2 text-right">Catch-Up</th>
+                    <th className="py-2 px-2 text-right">Legacy APE</th>
+                    <th className="py-2 px-2 text-right">Balanced</th>
+                    <th className="py-2 px-2 text-right">Priority</th>
+                    <th className="py-2 pl-2 text-right">Max Affordable</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0ECE2]">
+                  {result.multiSeedSensitivity.map((pt) => (
+                    <tr key={pt.seed}>
+                      <td className="py-2 pr-3 font-medium text-[#071914]">
+                        Seed <span className="font-mono">{pt.seed}</span>{" "}
+                        <span className="text-[10px] text-[#52615B]">
+                          {pt.label}
+                        </span>
                       </td>
-                      <td className="py-3 px-2 text-right text-[#103D30] font-bold">
-                        {s.fundingReadinessRatePct}%
+                      <td className="py-2 px-2 text-right font-mono">
+                        {pt.fixedReadyPct}%
                       </td>
-                      <td className="py-3 px-2 text-right">
-                        {s.readinessLiftVsFixedPp >= 0 ? "+" : ""}
-                        {s.readinessLiftVsFixedPp} pp
+                      <td className="py-2 px-2 text-right font-mono">
+                        {pt.catchUpReadyPct}%
                       </td>
-                      <td className="py-3 px-2 text-right">
-                        {formatInr(s.avgShortfallInr)}
+                      <td className="py-2 px-2 text-right font-mono">
+                        {pt.liquidityFirstReadyPct}%
                       </td>
-                      <td className="py-3 px-2 text-right text-[#103D30]">
-                        {s.affordabilityViolationRatePct}%
+                      <td className="py-2 px-2 text-right font-mono font-semibold text-[#103D30]">
+                        {pt.balancedReadyPct}%
                       </td>
-                      <td className="py-3 px-2 text-right">
-                        {s.avgLiquidityRetainedPct}%
+                      <td className="py-2 px-2 text-right font-mono">
+                        {pt.premiumPriorityReadyPct}%
                       </td>
-                      <td className="py-3 px-2 text-right">
-                        {s.earlyLiquidityRetainedPct}%
-                      </td>
-                      <td className="py-3 px-2 text-right">
-                        {s.avgWeeklyBurdenPct}%
-                      </td>
-                      <td className="py-3 pl-2 text-right">
-                        {s.shockRecoveryRatePct}%
+                      <td className="py-2 pl-2 text-right font-mono">
+                        {pt.maxAffordableReadyPct}%
                       </td>
                     </tr>
-                  );
-                }
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {/* Failure Scenarios + Multi-Seed Sensitivity */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Card className="lg:col-span-7">
-          <CardHeader>
-            <div>
-              <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#8A5812] font-bold mb-1">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                Honest Limitations &amp; Non-Outperformance
-              </div>
-              <CardTitle>Where Jeevan360 does not outperform</CardTitle>
+                  ))}
+                  {result.stressScenarios.map((st) => (
+                    <tr key={st.id} className="bg-[#FBF9F4]">
+                      <td className="py-2 pr-3 font-medium text-[#071914]">
+                        {st.label}{" "}
+                        <span className="font-mono text-[10px] text-[#52615B]">
+                          (seed {st.seed})
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        {st.fixedReadyPct}%
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        {st.catchUpReadyPct}%
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        {st.liquidityFirstReadyPct}%
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono font-semibold text-[#103D30]">
+                        {st.balancedReadyPct}%
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        {st.premiumPriorityReadyPct}%
+                      </td>
+                      <td className="py-2 pl-2 text-right font-mono">
+                        {st.maxAffordableReadyPct}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </CardHeader>
-          <div className="space-y-3">
-            {result.failureScenarios.map((f) => (
-              <div
-                key={f.title}
-                className="rounded-xl border border-[#E6CFA0] bg-[#FCF4E3] p-3.5 text-xs text-[#071914] space-y-1"
-              >
-                <strong className="text-[#8A5812] block">{f.title}</strong>
-                <p className="font-medium m-0">{f.observation}</p>
-                <p className="text-[#52615B] m-0 leading-relaxed">
-                  {f.whyItHappens}
-                </p>
-              </div>
-            ))}
-          </div>
-        </Card>
+          </Card>
 
-        <Card className="lg:col-span-5 bg-white">
-          <CardHeader>
-            <div>
-              <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#103D30] font-bold mb-1">
-                <BarChart3 className="w-3.5 h-3.5" />
-                Multi-Seed Sensitivity
-              </div>
-              <CardTitle>Stability across random seeds</CardTitle>
+          {/* Failure Scenarios, Non-Outperformance & Limitations */}
+          <Card className="bg-[#FBF9F4] border-[#E2DDD0]">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <AlertTriangle className="w-4 h-4 text-[#9C7D36]" />
+                Failure Scenarios, Trade-Offs &amp; Non-Outperformance
+              </CardTitle>
+              <CardDescription>
+                Transparent documentation of where APE 3.0 does not outperform Maximum
+                Affordable and where pacing alone cannot resolve shortfalls.
+              </CardDescription>
+            </CardHeader>
+            <div className="px-6 pb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+              {result.failureScenarios.map((item) => (
+                <div
+                  key={item.title}
+                  className="rounded-2xl bg-white border border-[#E2DDD0] p-4 space-y-2 text-xs"
+                >
+                  <h3 className="font-semibold text-[#071914] leading-snug">
+                    {item.title}
+                  </h3>
+                  <p className="font-mono text-[11px] text-[#103D30] bg-[#F5F2E9] rounded-lg px-2.5 py-1.5">
+                    {item.observation}
+                  </p>
+                  <p className="text-[#52615B] leading-relaxed">
+                    {item.whyItHappens}
+                  </p>
+                </div>
+              ))}
             </div>
-          </CardHeader>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-[#E2DDD0] text-[10px] uppercase tracking-wider text-[#52615B]">
-                  <th className="py-2 pr-2">Seed</th>
-                  <th className="py-2 px-1 text-right">Fixed</th>
-                  <th className="py-2 px-1 text-right">Max Aff.</th>
-                  <th className="py-2 px-1 text-right">APE</th>
-                  <th className="py-2 pl-1 text-right">Lift</th>
-                </tr>
-              </thead>
-              <tbody className="font-mono tabular-nums">
-                {result.multiSeedSensitivity.map((s) => (
-                  <tr
-                    key={s.seed}
-                    className="border-b border-[#E2DDD0] last:border-b-0"
-                  >
-                    <td className="py-2.5 pr-2 text-[#52615B]">{s.seed}</td>
-                    <td className="py-2.5 px-1 text-right">{s.fixedReadyPct}%</td>
-                    <td className="py-2.5 px-1 text-right">
-                      {s.maxAffordableReadyPct}%
-                    </td>
-                    <td className="py-2.5 px-1 text-right font-bold text-[#103D30]">
-                      {s.adaptiveReadyPct}%
-                    </td>
-                    <td className="py-2.5 pl-1 text-right text-[#9C7D36] font-semibold">
-                      +{s.adaptiveVsFixedPp} pp
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      </div>
+          </Card>
+        </>
+      )}
 
-      {/* Section 6: Insurer Business Impact Calculator */}
-      <Card className="bg-white">
+      {/* Corrected Conservative Insurer Business Impact Calculator */}
+      <Card className="bg-white border-[#E2DDD0]">
         <CardHeader>
-          <div>
-            <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#9C7D36] font-bold">
-              Illustrative Financial Modelling · Not Profit
-            </span>
-            <CardTitle className="mt-0.5">
-              Insurer Business Impact Calculator
-            </CardTitle>
-            <CardDescription>
-              Separates projected readiness lift from actual payment conversion
-              and includes servicing/intervention costs.
-            </CardDescription>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-lg"
-            onClick={() =>
-              setBiz((b) => ({
-                ...b,
-                baselineReadinessPct: Math.round(fixed.fundingReadinessRatePct),
-                readinessLiftPp: Math.max(
-                  0,
-                  Math.round(adaptive.readinessLiftVsFixedPp)
-                ),
-              }))
-            }
-          >
-            Sync simulated lift (+{Math.max(0, Math.round(adaptive.readinessLiftVsFixedPp))} pp)
-          </Button>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Calculator className="w-4 h-4 text-[#103D30]" />
+            Illustrative Insurer Business Impact Calculator (Cycle-Consistent)
+          </CardTitle>
+          <CardDescription>
+            Bounds maximum readiness lift at{" "}
+            <span className="font-mono">100% − baseline</span>, preserves negative experimental
+            outcomes, models single 4-week cycles by default, and{" "}
+            <strong>never labels premium collections as profit</strong>.
+          </CardDescription>
         </CardHeader>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="px-6 pb-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <label className="block">
-              <div className="flex justify-between font-semibold text-[#52615B] mb-1">
-                <span>Eligible policyholders</span>
-                <span className="font-mono text-[#071914]">
-                  {biz.eligiblePolicyholders.toLocaleString("en-IN")}
-                </span>
-              </div>
+            <label className="space-y-1">
+              <span className="font-medium text-[#071914]">
+                Eligible Policyholders
+              </span>
               <input
-                type="range"
-                min={1000}
-                max={100000}
-                step={1000}
-                value={biz.eligiblePolicyholders}
+                type="number"
+                min={100}
+                max={1_000_000}
+                value={eligiblePolicyholders}
                 onChange={(e) =>
-                  setBiz((b) => ({
-                    ...b,
-                    eligiblePolicyholders: Number(e.target.value),
-                  }))
+                  setEligiblePolicyholders(Math.max(0, Number(e.target.value) || 0))
                 }
-                className="w-full"
+                className="w-full rounded-xl border border-[#E2DDD0] bg-[#FBF9F4] px-3 py-2 font-mono"
               />
             </label>
 
-            <label className="block">
-              <div className="flex justify-between font-semibold text-[#52615B] mb-1">
-                <span>Average annual premium</span>
-                <span className="font-mono text-[#071914]">
-                  {formatInr(biz.avgAnnualPremiumInr)}
-                </span>
-              </div>
+            <label className="space-y-1">
+              <span className="font-medium text-[#071914]">
+                4-Week Cycle Premium (₹)
+              </span>
               <input
-                type="range"
-                min={2400}
-                max={24000}
-                step={600}
-                value={biz.avgAnnualPremiumInr}
+                type="number"
+                min={50}
+                max={100_000}
+                value={cyclePremiumInr}
                 onChange={(e) =>
-                  setBiz((b) => ({
-                    ...b,
-                    avgAnnualPremiumInr: Number(e.target.value),
-                  }))
+                  setCyclePremiumInr(Math.max(0, Number(e.target.value) || 0))
                 }
-                className="w-full"
+                className="w-full rounded-xl border border-[#E2DDD0] bg-[#FBF9F4] px-3 py-2 font-mono"
               />
             </label>
 
-            <label className="block">
-              <div className="flex justify-between font-semibold text-[#52615B] mb-1">
-                <span>Readiness improvement (pp)</span>
-                <span className="font-mono text-[#071914]">
-                  +{biz.readinessLiftPp} pp
+            <label className="space-y-1">
+              <div className="flex justify-between">
+                <span className="font-medium text-[#071914]">
+                  Baseline Readiness (%)
+                </span>
+                <span className="font-mono text-[#103D30]">
+                  Max lift +{businessImpact.maxAllowableLiftPp} pp
+                </span>
+              </div>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={baselineReadinessPct}
+                onChange={(e) =>
+                  setBaselineReadinessPct(
+                    Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                  )
+                }
+                className="w-full rounded-xl border border-[#E2DDD0] bg-[#FBF9F4] px-3 py-2 font-mono"
+              />
+            </label>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-[#071914]">
+                  Readiness Delta (pp)
+                </span>
+                <label className="inline-flex items-center gap-1 text-[10px] text-[#52615B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useSimulatedLift}
+                    onChange={(e) => setUseSimulatedLift(e.target.checked)}
+                    className="accent-[#103D30]"
+                  />
+                  Use PIE output
+                </label>
+              </div>
+              {useSimulatedLift ? (
+                <select
+                  value={compareBaselineKey}
+                  onChange={(e) =>
+                    setCompareBaselineKey(
+                      e.target.value as
+                        | "fixed"
+                        | "liquidity_first"
+                        | "max_affordable"
+                    )
+                  }
+                  className="w-full rounded-xl border border-[#E2DDD0] bg-[#FBF9F4] px-3 py-2 font-mono text-xs"
+                >
+                  <option value="fixed">
+                    Balanced vs. Fixed ({result ? `${result.strategies.balanced.readinessLiftVsFixedPp} pp` : "…"})
+                  </option>
+                  <option value="liquidity_first">
+                    Balanced vs. Legacy APE ({result ? `${result.strategies.balanced.readinessLiftVsLegacyApePp} pp` : "…"})
+                  </option>
+                  <option value="max_affordable">
+                    Balanced vs. Max Affordable ({result ? `${result.strategies.balanced.readinessDiffVsMaxAffordablePp} pp` : "…"})
+                  </option>
+                </select>
+              ) : (
+                <input
+                  type="number"
+                  min={-100}
+                  max={100}
+                  step={0.5}
+                  value={manualLiftPp}
+                  onChange={(e) => setManualLiftPp(Number(e.target.value) || 0)}
+                  className="w-full rounded-xl border border-[#E2DDD0] bg-[#FBF9F4] px-3 py-2 font-mono"
+                />
+              )}
+            </div>
+
+            <label className="space-y-1">
+              <div className="flex justify-between">
+                <span className="font-medium text-[#071914]">
+                  Readiness → Payment Conversion
+                </span>
+                <span className="font-mono text-[#103D30]">{conversionPct}%</span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={95}
+                step={5}
+                value={conversionPct}
+                onChange={(e) => setConversionPct(Number(e.target.value))}
+                className="w-full accent-[#103D30]"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <div className="flex justify-between">
+                <span className="font-medium text-[#071914]">
+                  Cycles Modelled (1 = 4-wk only)
+                </span>
+                <span className="font-mono text-[#103D30]">
+                  {cyclesPerYear} {cyclesPerYear === 1 ? "cycle" : "cycles"}
                 </span>
               </div>
               <input
                 type="range"
                 min={1}
-                max={30}
+                max={12}
                 step={1}
-                value={biz.readinessLiftPp}
-                onChange={(e) =>
-                  setBiz((b) => ({
-                    ...b,
-                    readinessLiftPp: Number(e.target.value),
-                  }))
-                }
-                className="w-full"
+                value={cyclesPerYear}
+                onChange={(e) => setCyclesPerYear(Number(e.target.value))}
+                className="w-full accent-[#103D30]"
               />
             </label>
 
-            <label className="block">
-              <div className="flex justify-between font-semibold text-[#52615B] mb-1">
-                <span>Readiness → payment conversion</span>
-                <span className="font-mono text-[#071914]">
-                  {biz.readinessToPaymentConversionPct}%
-                </span>
-              </div>
+            <label className="space-y-1">
+              <span className="font-medium text-[#071914]">
+                Servicing / Nudge Cost per Contact (₹)
+              </span>
               <input
-                type="range"
-                min={10}
-                max={100}
-                step={5}
-                value={biz.readinessToPaymentConversionPct}
-                onChange={(e) =>
-                  setBiz((b) => ({
-                    ...b,
-                    readinessToPaymentConversionPct: Number(e.target.value),
-                  }))
-                }
-                className="w-full"
-              />
-            </label>
-
-            <label className="block">
-              <div className="flex justify-between font-semibold text-[#52615B] mb-1">
-                <span>Servicing cost / intervention</span>
-                <span className="font-mono text-[#071914]">
-                  {formatInr(biz.costPerInterventionInr)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={20}
+                type="number"
+                min={0}
                 max={500}
-                step={20}
-                value={biz.costPerInterventionInr}
+                value={interventionCostInr}
                 onChange={(e) =>
-                  setBiz((b) => ({
-                    ...b,
-                    costPerInterventionInr: Number(e.target.value),
-                  }))
+                  setInterventionCostInr(Math.max(0, Number(e.target.value) || 0))
                 }
-                className="w-full"
+                className="w-full rounded-xl border border-[#E2DDD0] bg-[#FBF9F4] px-3 py-2 font-mono"
               />
             </label>
 
-            <label className="block">
-              <div className="flex justify-between font-semibold text-[#52615B] mb-1">
-                <span>Intervention reach (%)</span>
-                <span className="font-mono text-[#071914]">
-                  {biz.interventionReachPct}%
+            <label className="space-y-1">
+              <div className="flex justify-between">
+                <span className="font-medium text-[#071914]">
+                  Intervention Reach (%)
+                </span>
+                <span className="font-mono text-[#103D30]">
+                  {interventionReachPct}%
                 </span>
               </div>
               <input
                 type="range"
                 min={5}
-                max={60}
+                max={100}
                 step={5}
-                value={biz.interventionReachPct}
-                onChange={(e) =>
-                  setBiz((b) => ({
-                    ...b,
-                    interventionReachPct: Number(e.target.value),
-                  }))
-                }
-                className="w-full"
+                value={interventionReachPct}
+                onChange={(e) => setInterventionReachPct(Number(e.target.value))}
+                className="w-full accent-[#103D30]"
               />
             </label>
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl bg-[#071914] text-[#F5F2E9] p-5 flex flex-col justify-between space-y-4">
-            <div className="space-y-3 text-xs">
-              <div className="flex justify-between border-b border-white/10 pb-2">
-                <span className="text-[#90B3A5]">Additional ready policies</span>
+          <div
+            className={cn(
+              "lg:col-span-5 rounded-2xl p-5 flex flex-col justify-between space-y-4 border",
+              businessImpact.isNegativeOutcome
+                ? "bg-[#FDF2EF] border-[#F2CFC6] text-[#5C1F14]"
+                : "bg-[#071914] border-white/10 text-[#F5F2E9]"
+            )}
+          >
+            <div className="space-y-3">
+              <div className="text-[10px] font-mono uppercase tracking-wider opacity-80">
+                Illustrative {cyclesPerYear === 1 ? "Single 4-Week Cycle" : `${cyclesPerYear}-Cycle Extrapolated`} Output
+              </div>
+
+              <div className="flex justify-between items-baseline text-xs border-b border-current/15 pb-2">
+                <span>Effective readiness delta (capped)</span>
+                <strong className="font-mono text-base">
+                  {businessImpact.effectiveLiftPp > 0 ? "+" : ""}
+                  {businessImpact.effectiveLiftPp} pp →{" "}
+                  {businessImpact.projectedReadinessPct}%
+                </strong>
+              </div>
+
+              <div className="flex justify-between items-baseline text-xs border-b border-current/15 pb-2">
+                <span>Incremental ready policies</span>
                 <strong className="font-mono text-sm">
-                  {bizOutput.additionalReadyPolicyholders.toLocaleString("en-IN")}
+                  {businessImpact.additionalReadyPolicyholders.toLocaleString("en-IN")}
                 </strong>
               </div>
-              <div className="flex justify-between border-b border-white/10 pb-2">
-                <span className="text-[#90B3A5]">Est. additional paying policies</span>
-                <strong className="font-mono text-sm text-[#92E6BC]">
-                  {bizOutput.estimatedAdditionalPayingPolicies.toLocaleString("en-IN")}
+
+              <div className="flex justify-between items-baseline text-xs border-b border-current/15 pb-2">
+                <span>Est. additional paying policies</span>
+                <strong className="font-mono text-sm">
+                  {businessImpact.estimatedAdditionalPayingPolicies.toLocaleString("en-IN")}
                 </strong>
               </div>
-              <div className="flex justify-between border-b border-white/10 pb-2">
-                <span className="text-[#90B3A5]">
-                  Illustrative incremental premium
+
+              <div className="flex justify-between items-baseline text-xs border-b border-current/15 pb-2">
+                <span>
+                  Incremental premium collected ({cyclesPerYear === 1 ? "4-wk" : `${cyclesPerYear} cycles`})
                 </span>
-                <strong className="font-mono text-base text-[#D6B975]">
-                  ₹{(bizOutput.illustrativeIncrementalPremiumInr / 100000).toFixed(2)} L
+                <strong className="font-mono text-base">
+                  {formatInr(businessImpact.illustrativeMultiCyclePremiumInr)}
                 </strong>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#90B3A5]">
-                  Est. servicing / intervention cost
+
+              <div className="flex justify-between items-baseline text-xs border-b border-current/15 pb-2">
+                <span>Est. intervention cost ({cyclesPerYear === 1 ? "1 cycle" : `${cyclesPerYear} cycles`})</span>
+                <strong className="font-mono text-sm">
+                  −{formatInr(businessImpact.estimatedInterventionCostInr * cyclesPerYear)}
+                </strong>
+              </div>
+
+              <div className="flex justify-between items-baseline text-xs pt-1">
+                <span className="font-semibold">
+                  Net incremental premium after servicing cost
                 </span>
-                <strong className="font-mono text-sm text-amber-300">
-                  −₹{(bizOutput.estimatedInterventionCostInr / 100000).toFixed(2)} L
+                <strong className="font-mono text-lg">
+                  {formatInr(businessImpact.netMultiCyclePremiumAfterInterventionCostInr)}
                 </strong>
               </div>
             </div>
 
-            <p className="text-[10px] text-[#8FB2A3] leading-relaxed border-t border-white/10 pt-3 m-0">
-              Illustrative incremental premium collections are <strong>not</strong>{" "}
-              insurer profit. Excludes claims, reserves, commissions, and
-              underwriting costs.
+            <p className="text-[10.5px] opacity-80 leading-relaxed">
+              <strong>Not profit:</strong> Figures represent illustrative gross premium
+              collections minus estimated nudge/servicing costs only (excluding claims,
+              reserves, commissions, and acquisition expenses).{" "}
+              {cyclesPerYear > 1 &&
+                `Multi-cycle total (${cyclesPerYear} cycles) assumes identical conversion persists across every cycle without decay.`}
             </p>
           </div>
         </div>
       </Card>
 
-      {/* Section 7: Proposed Real-World Validation Pilot (SBI Life) */}
-      <Card>
+      {/* Proposed Real-World Validation Pilot (Proposal Only) */}
+      <Card className="bg-white border-[#E2DDD0]">
         <CardHeader>
-          <div>
-            <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.15em] text-[#103D30] font-bold mb-1">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Proposed Validation Methodology · Not Yet Conducted
-            </div>
-            <CardTitle>Proposed Real-World SBI Life Pilot (RCT Design)</CardTitle>
-            <CardDescription>
-              How SBI Life could empirically validate whether funding-readiness
-              gains translate into actual on-time payments and 13th-month
-              persistency.
-            </CardDescription>
-          </div>
-          <Badge variant="forecast">Proposal Only</Badge>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ClipboardList className="w-4 h-4 text-[#103D30]" />
+            Proposed Real-World Validation Pilot (SBI Life RCT Blueprint)
+          </CardTitle>
+          <CardDescription>
+            Proposal only — no actual SBI Life customer data has been used and no real-world
+            pilot has taken place.
+          </CardDescription>
         </CardHeader>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-          {[
-            {
-              step: "01 · Randomized Groups",
-              body: "Split consenting irregular-income policyholders 50/50 into Control (standard SBI Life reminders) vs. Treatment (Jeevan360 voluntary readiness planning alongside existing services).",
-            },
-            {
-              step: "02 · Consent & Governance",
-              body: "Explicit opt-in consent, strict data minimization, zero forced deductions, customer-owned regulated banking reserve, and zero modification of policy contracts.",
-            },
-            {
-              step: "03 · Payment & Affordability",
-              body: "Measure actual on-time premium payment rates AND customer affordability / essential-expense stress surveys so readiness never comes at the expense of household wellbeing.",
-            },
-            {
-              step: "04 · Longitudinal Persistency",
-              body: "Track 6-month and 13th-month policy persistency, grace-period utilization, and servicing call deflection before any broader rollout.",
-            },
-          ].map((item) => (
-            <div
-              key={item.step}
-              className="rounded-xl border border-[#E2DDD0] bg-white p-4 space-y-1.5"
-            >
-              <strong className="font-mono text-[11px] uppercase tracking-wider text-[#103D30] block">
-                {item.step}
-              </strong>
-              <p className="text-[#52615B] leading-relaxed m-0">{item.body}</p>
+        <div className="px-6 pb-6 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-[#52615B]">
+          <div className="rounded-2xl bg-[#FBF9F4] border border-[#E2DDD0] p-4 space-y-1.5">
+            <div className="font-semibold text-[#071914] flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#103D30]" />
+              1. Randomized Control vs. Treatment
             </div>
-          ))}
+            <p className="leading-relaxed">
+              Enroll consented irregular-income policyholders into a Control group (existing
+              SBI Life reminders) and a Treatment group (voluntary APE 3.0 preference selector
+              + early-warning servicing nudges) alongside existing policy terms.
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#FBF9F4] border border-[#E2DDD0] p-4 space-y-1.5">
+            <div className="font-semibold text-[#071914] flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#103D30]" />
+              2. Consent &amp; Data Minimization
+            </div>
+            <p className="leading-relaxed">
+              Collect only customer-volunteered weekly income/expense bands with explicit
+              opt-in, zero auto-debit mandates, zero credit scoring, and instant opt-out at
+              any point without affecting policy status.
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#FBF9F4] border border-[#E2DDD0] p-4 space-y-1.5">
+            <div className="font-semibold text-[#071914] flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#103D30]" />
+              3. Empirical Outcomes &amp; Calibration
+            </div>
+            <p className="leading-relaxed">
+              Measure actual on-time premium payment rate, self-reported household
+              affordability stress, calibration of model-based shortfall warnings against real
+              missed payments, and 13th-month policy persistency.
+            </p>
+          </div>
         </div>
       </Card>
     </section>
