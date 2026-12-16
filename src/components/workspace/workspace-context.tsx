@@ -36,7 +36,8 @@ export type WorkspaceTab =
   | "planner"
   | "recovery"
   | "activity"
-  | "insurer";
+  | "insurer"
+  | "impact";
 
 export type SyncStatus = "idle" | "syncing" | "saved" | "error";
 
